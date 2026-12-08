@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.modules.reservation.mapper.OccupiedSlotMapper">
+  <select id="lockSpaceRows" resultType="string">
+    SELECT id
+    FROM space_node
+    WHERE id IN
+    <foreach collection="spaceIds" item="spaceId" open="(" separator="," close=")">
+      #{spaceId}
+    </foreach>
+       OR space_code IN
+    <foreach collection="spaceIds" item="spaceId" open="(" separator="," close=")">
+      #{spaceId}
+    </foreach>
+    ORDER BY id
+    FOR UPDATE
+  </select>
+
+  <select id="findConflicts" resultType="com.campus.modules.reservation.model.OccupiedConflictRecord">
+    SELECT DISTINCT
+      o.source_type,
+      o.source_id,
+      s.space_code AS space_id,
+      o.biz_date AS date,
+      o.slot_start
+    FROM res_occupied_slot o
+    JOIN space_node s ON s.id = o.space_id
+    WHERE (s.space_code = #{spaceId} OR s.id = #{spaceId})
+      AND o.biz_date = #{date}
+      AND o.slot_start IN
+      <foreach collection="slots" item="slot" open="(" separator="," close=")">
+        #{slot}
+      </foreach>
+    ORDER BY o.slot_start, o.source_type, o.source_id
+  </select>
+
+  <select id="findByDate" resultType="com.campus.modules.reservation.model.OccupiedSlotRecord">
+    SELECT
+      s.space_code AS space_id,
+      o.biz_date AS date,
+      o.slot_start,
+      o.source_type,
+      o.source_id,
+      r.status AS reservation_status
+    FROM res_occupied_slot o
+    JOIN space_node s ON s.id = o.space_id
+    LEFT JOIN res_reservation r ON r.id = o.reservation_id
+    WHERE (s.space_code = #{spaceId} OR s.id = #{spaceId}) AND o.biz_date = #{date}
+    ORDER BY o.slot_start, o.source_type, o.source_id
+  </select>
+
+  <select id="findSource" resultType="com.campus.modules.reservation.model.OccupiedSlotRecord">
+    SELECT o.space_id AS space_id, o.biz_date AS date, o.slot_start,
+           o.source_type, o.source_id, NULL AS reservation_status
+    FROM res_occupied_slot o
+    JOIN space_node s ON s.id = o.space_id
+    WHERE o.source_type = #{sourceType} AND o.source_id = #{sourceId}
+    ORDER BY o.biz_date, o.slot_start, o.space_id
+  </select>
+
+  <insert id="insertSlot">
+    INSERT INTO res_occupied_slot
+      (id, space_id, biz_date, slot_start, source_type, source_id,
+       reservation_id, class_session_id, created_by, updated_by, is_demo)
+    VALUES
+      (#{id}, #{spaceId}, #{date}, #{slotStart}, #{sourceType}, #{sourceId},
+       #{reservationId}, #{classSessionId}, #{actorId}, #{actorId}, FALSE)
+  </insert>
+
+  <delete id="deleteBySource">
+    DELETE FROM res_occupied_slot
+    WHERE source_type = #{sourceType} AND source_id = #{sourceId}
+  </delete>
+
+  <insert id="insertEvent">
+    INSERT INTO res_occupancy_event
+      (id, space_id, biz_date, slot_start, source_type, source_id, action_code,
+       event_at, created_by, updated_by, is_demo)
+    VALUES
+      (#{id}, #{spaceId}, #{date}, #{slotStart}, #{sourceType}, #{sourceId},
+       #{actionCode}, #{eventAt}, #{actorId}, #{actorId}, FALSE)
+  </insert>
+</mapper>

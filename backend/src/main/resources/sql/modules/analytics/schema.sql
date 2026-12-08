@@ -1,0 +1,1 @@
+-- Analytics uses read-only domain interfaces and derived metrics; no duplicate fact table in M0.

@@ -1,0 +1,9 @@
+# Explicit development-only alternative when Redis is not installed.
+# Only effective together with the dev profile; never used by default.
+server:
+  address: 127.0.0.1
+spring:
+  data:
+    redis:
+      repositories:
+        enabled: false

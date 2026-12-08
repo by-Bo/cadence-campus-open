@@ -1,0 +1,23 @@
+### Integrated backend health (choose integrated environment)
+GET {{baseUrl}}/api/health
+Accept: application/json
+
+### Public welcome assistant: sends only a fixed FAQ topic
+POST {{baseUrl}}/api/auth/welcome-chat
+Content-Type: application/json
+
+{"topic":"SERVICES"}
+
+### First initialization of the isolated demo administrator.
+# Run ONLY on campus_integrated_20261130 after Redis is ready. Do not run against real data.
+# The private HTTP environment and local bootstrap config must match.
+POST {{baseUrl}}/api/auth/bootstrap
+Content-Type: application/json
+
+{"secret":"{{bootstrapSecret}}","password":"{{initialAdminPassword}}"}
+
+### Real login after bootstrap (test administrator only)
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{"accountNo":"{{adminAccountNo}}","password":"{{currentAdminPassword}}"}

@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.framework.batch.mapper.BatchMapper">
+
+  <sql id="batchColumns">
+    id, operator_id, biz_type, source_sha256, status, total_rows, error_detail,
+    file_name, context_json, valid_rows, invalid_rows, confirmed_at, confirmed_by, failure_summary,
+    created_by, created_at, updated_by, updated_at
+  </sql>
+
+  <insert id="insertBatch">
+    INSERT INTO sys_import_batch (
+      id, operator_id, biz_type, source_sha256, status, total_rows, error_detail,
+      file_name, context_json, valid_rows, invalid_rows,
+      created_by, updated_by
+    ) VALUES (
+      #{id}, #{operatorId}, #{bizType}, #{sourceSha256}, #{status}, #{totalRows}, #{errorDetail},
+      #{fileName}, #{contextJson}, #{validRows}, #{invalidRows},
+      #{createdBy}, #{updatedBy}
+    )
+  </insert>
+
+  <select id="selectBatch" resultType="com.campus.framework.batch.model.BatchRecord">
+    SELECT <include refid="batchColumns"/>
+    FROM sys_import_batch
+    WHERE id = #{id}
+  </select>
+
+  <update id="updateConfirmed">
+    UPDATE sys_import_batch
+    SET status = 'CONFIRMED',
+        valid_rows = #{validRows},
+        invalid_rows = #{invalidRows},
+        confirmed_at = #{confirmedAt},
+        confirmed_by = #{confirmedBy},
+        failure_summary = NULL,
+        updated_by = #{updatedBy},
+        updated_at = CURRENT_TIMESTAMP(3)
+    WHERE id = #{id}
+      AND status = 'PREVIEW'
+  </update>
+
+  <update id="updateFailureSummary">
+    UPDATE sys_import_batch
+    SET failure_summary = #{failureSummary},
+        updated_by = #{updatedBy},
+        updated_at = CURRENT_TIMESTAMP(3)
+    WHERE id = #{id}
+  </update>
+
+  <insert id="insertRow">
+    INSERT INTO sys_import_batch_row (
+      id, batch_id, row_no, business_key, normalized_json, error_detail, created_by, updated_by
+    ) VALUES (
+      #{id}, #{batchId}, #{rowNo}, #{businessKey}, #{normalizedJson}, #{errorDetail},
+      #{createdBy}, #{updatedBy}
+    )
+  </insert>
+
+  <select id="selectRows" resultType="com.campus.framework.batch.model.BatchRowRecord">
+    SELECT id, batch_id, row_no, business_key, normalized_json, error_detail,
+           created_by, created_at, updated_by, updated_at
+    FROM sys_import_batch_row
+    WHERE batch_id = #{batchId}
+    ORDER BY row_no ASC
+  </select>
+
+  <select id="countRows" resultType="long">
+    SELECT COUNT(*)
+    FROM sys_import_batch_row
+    WHERE batch_id = #{batchId}
+  </select>
+
+</mapper>

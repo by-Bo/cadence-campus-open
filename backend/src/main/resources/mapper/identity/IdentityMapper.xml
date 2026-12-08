@@ -1,0 +1,149 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.modules.identity.mapper.IdentityMapper">
+  <sql id="accountColumns">
+    id, account_no AS accountNo, display_name AS displayName, password_hash AS passwordHash,
+    enabled, must_change_pwd AS mustChangePwd, token_version AS tokenVersion,
+    COALESCE(UNIX_TIMESTAMP(created_at) * 1000.0, 0) AS createdAt
+  </sql>
+  <sql id="resetColumns">
+    r.id, r.account_id AS accountId, r.request_no AS requestNo, r.query_secret_hash AS querySecretHash,
+    r.reset_code_hash AS resetCodeHash,
+    r.reset_token_hash AS resetTokenHash, r.status, r.attempts,
+    COALESCE(UNIX_TIMESTAMP(r.expires_at) * 1000, 0) AS expiresAt,
+    COALESCE(UNIX_TIMESTAMP(r.reset_expires_at) * 1000, 0) AS resetExpiresAt,
+    COALESCE(UNIX_TIMESTAMP(r.consumed_at) * 1000, 0) AS consumedAt,
+    COALESCE(UNIX_TIMESTAMP(r.created_at) * 1000, 0) AS createdAt,
+    a.account_no AS accountNo, a.display_name AS displayName
+  </sql>
+
+  <select id="selectAuthByNo" resultType="com.campus.modules.identity.mapper.IdentityMapper$AccountAuth">
+    SELECT <include refid="accountColumns"/> FROM sys_account WHERE account_no = #{accountNo}
+  </select>
+  <select id="selectAuthById" resultType="com.campus.modules.identity.mapper.IdentityMapper$AccountAuth">
+    SELECT <include refid="accountColumns"/> FROM sys_account WHERE id = #{id}
+  </select>
+  <select id="selectProfile" resultType="com.campus.modules.identity.mapper.IdentityMapper$ProfileRow">
+    SELECT id, account_no AS accountNo, display_name AS displayName, phone, email, avatar,
+           COALESCE(UNIX_TIMESTAMP(created_at) * 1000.0, 0) AS createdAt
+    FROM sys_account WHERE id = #{id}
+  </select>
+
+  <sql id="accountFilters">
+    <where>
+      <if test="accountNo != null and accountNo != ''">AND account_no LIKE CONCAT('%', #{accountNo}, '%')</if>
+      <if test="displayName != null and displayName != ''">AND display_name LIKE CONCAT('%', #{displayName}, '%')</if>
+      <if test="enabled != null">AND enabled = #{enabled}</if>
+      <if test="role != null and role != ''">AND id IN (SELECT account_id FROM sys_role_grant WHERE role_id = #{role} AND enabled = TRUE)</if>
+    </where>
+  </sql>
+  <select id="selectAccounts" resultType="com.campus.modules.identity.mapper.IdentityMapper$AccountRow">
+    SELECT id, account_no AS accountNo, display_name AS displayName, enabled,
+           must_change_pwd AS mustChangePwd, COALESCE(UNIX_TIMESTAMP(created_at) * 1000.0, 0) AS createdAt
+    FROM sys_account <include refid="accountFilters"/>
+    ORDER BY account_no LIMIT #{size} OFFSET #{offset}
+  </select>
+  <select id="countAccounts" resultType="long">
+    SELECT COUNT(*) FROM sys_account <include refid="accountFilters"/>
+  </select>
+  <select id="selectAccount" resultType="com.campus.modules.identity.mapper.IdentityMapper$AccountRow">
+    SELECT id, account_no AS accountNo, display_name AS displayName, enabled,
+           must_change_pwd AS mustChangePwd, COALESCE(UNIX_TIMESTAMP(created_at) * 1000.0, 0) AS createdAt
+    FROM sys_account WHERE id = #{id}
+  </select>
+  <select id="lockAccount" resultType="string">SELECT id FROM sys_account WHERE id = #{id} FOR UPDATE</select>
+  <insert id="insertAccount">
+    INSERT INTO sys_account (id, account_no, display_name, password_hash, enabled, must_change_pwd,
+                             created_by, updated_by, is_demo)
+    VALUES (#{id}, #{accountNo}, #{displayName}, #{passwordHash}, #{enabled}, #{mustChange}, #{actor}, #{actor}, FALSE)
+  </insert>
+  <update id="updateAccount">
+    UPDATE sys_account SET display_name = #{displayName}, updated_by = #{actor}, updated_at = CURRENT_TIMESTAMP(3)
+    WHERE id = #{id}
+  </update>
+  <update id="updateEnabled">
+    UPDATE sys_account SET enabled = #{enabled}, updated_by = #{actor}, updated_at = CURRENT_TIMESTAMP(3)
+    WHERE id = #{id}
+  </update>
+  <update id="updatePassword">
+    UPDATE sys_account SET password_hash = #{passwordHash}, must_change_pwd = #{mustChange},
+           token_version = token_version + 1, updated_by = #{actor}, updated_at = CURRENT_TIMESTAMP(3)
+    WHERE id = #{id}
+  </update>
+  <update id="bumpTokenVersion">
+    UPDATE sys_account SET token_version = token_version + 1, updated_at = CURRENT_TIMESTAMP(3) WHERE id = #{id}
+  </update>
+  <update id="updateProfile">
+    UPDATE sys_account SET phone = #{phone}, email = #{email}, avatar = #{avatar},
+           updated_by = #{actor}, updated_at = CURRENT_TIMESTAMP(3) WHERE id = #{id}
+  </update>
+
+  <select id="selectGrants" resultType="com.campus.modules.identity.mapper.IdentityMapper$GrantRow">
+    SELECT id, account_id AS accountId, role_id AS roleCode, scope_type AS scopeType, scope_id AS scopeId,
+           override_booking AS overrideBooking, enabled
+    FROM sys_role_grant WHERE account_id = #{accountId} AND enabled = TRUE
+    ORDER BY role_id, scope_type, scope_id
+  </select>
+  <delete id="deleteGrants">DELETE FROM sys_role_grant WHERE account_id = #{accountId}</delete>
+  <insert id="insertGrant">
+    INSERT INTO sys_role_grant (id, account_id, role_id, scope_type, scope_id, override_booking, enabled,
+                                created_by, updated_by, is_demo)
+    VALUES (#{id}, #{accountId}, #{roleCode}, #{scopeType}, #{scopeId}, #{overrideBooking}, TRUE,
+            #{actor}, #{actor}, FALSE)
+  </insert>
+  <select id="selectRoles" resultType="com.campus.modules.identity.mapper.IdentityMapper$RoleRow">
+    SELECT r.role_code AS roleCode, r.role_name AS roleName, r.page_codes AS pageCodes, r.enabled,
+           (SELECT COUNT(*) FROM sys_role_grant g WHERE g.role_id = r.role_code AND g.enabled = TRUE) AS grantCount
+    FROM sys_role r ORDER BY r.role_code
+  </select>
+  <select id="selectRole" resultType="com.campus.modules.identity.mapper.IdentityMapper$RoleRow">
+    SELECT r.role_code AS roleCode, r.role_name AS roleName, r.page_codes AS pageCodes, r.enabled,
+           (SELECT COUNT(*) FROM sys_role_grant g WHERE g.role_id = r.role_code AND g.enabled = TRUE) AS grantCount
+    FROM sys_role r WHERE r.role_code = #{code}
+  </select>
+  <update id="updateRole">
+    UPDATE sys_role SET page_codes = #{pageCodes}, enabled = #{enabled},
+           updated_by = #{actor}, updated_at = CURRENT_TIMESTAMP(3) WHERE role_code = #{code}
+  </update>
+
+  <insert id="insertReset">
+    INSERT INTO sys_pwd_reset_req (id, account_id, request_no, query_secret_hash, status, expires_at,
+                                   created_by, updated_by, is_demo)
+    VALUES (#{id}, #{accountId}, #{requestNo}, #{secretHash}, 'APPLIED', FROM_UNIXTIME(#{expiresAt} / 1000.0),
+            #{actor}, #{actor}, FALSE)
+  </insert>
+  <select id="selectResetByNo" resultType="com.campus.modules.identity.mapper.IdentityMapper$ResetRow">
+    SELECT <include refid="resetColumns"/> FROM sys_pwd_reset_req r
+    JOIN sys_account a ON a.id = r.account_id WHERE r.request_no = #{requestNo}
+  </select>
+  <select id="selectResetByTokenHash" resultType="com.campus.modules.identity.mapper.IdentityMapper$ResetRow">
+    SELECT <include refid="resetColumns"/> FROM sys_pwd_reset_req r
+    JOIN sys_account a ON a.id = r.account_id WHERE r.reset_token_hash = #{tokenHash}
+  </select>
+  <select id="selectResets" resultType="com.campus.modules.identity.mapper.IdentityMapper$ResetRow">
+    SELECT <include refid="resetColumns"/> FROM sys_pwd_reset_req r
+    JOIN sys_account a ON a.id = r.account_id
+    <where><if test="status != null and status != ''">AND r.status = #{status}</if></where>
+    ORDER BY r.created_at DESC LIMIT #{size} OFFSET #{offset}
+  </select>
+  <select id="countResets" resultType="long">
+    SELECT COUNT(*) FROM sys_pwd_reset_req r
+    <where><if test="status != null and status != ''">AND r.status = #{status}</if></where>
+  </select>
+  <update id="setResetCode">
+    UPDATE sys_pwd_reset_req SET reset_code_hash = #{codeHash}, status = 'REVIEWED',
+           updated_by = #{actor}, updated_at = CURRENT_TIMESTAMP(3) WHERE id = #{id}
+  </update>
+  <update id="bumpResetAttempts">
+    UPDATE sys_pwd_reset_req SET attempts = attempts + 1, updated_at = CURRENT_TIMESTAMP(3) WHERE id = #{id}
+  </update>
+  <update id="setResetToken">
+    UPDATE sys_pwd_reset_req SET reset_token_hash = #{tokenHash}, status = 'VERIFIED',
+           reset_expires_at = FROM_UNIXTIME(#{resetExpiresAt} / 1000.0),
+           updated_by = #{actor}, updated_at = CURRENT_TIMESTAMP(3) WHERE id = #{id}
+  </update>
+  <update id="consumeReset">
+    UPDATE sys_pwd_reset_req SET status = 'CONSUMED', consumed_at = CURRENT_TIMESTAMP(3),
+           updated_by = #{actor}, updated_at = CURRENT_TIMESTAMP(3) WHERE id = #{id}
+  </update>
+</mapper>

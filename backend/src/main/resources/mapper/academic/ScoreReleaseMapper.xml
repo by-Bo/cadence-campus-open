@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.modules.academic.mapper.ScoreReleaseMapper">
+
+  <sql id="columns">
+    id, teaching_class_id, release_version, status, published_at,
+    created_by, created_at, updated_by, updated_at
+  </sql>
+
+  <select id="selectLatest" resultType="com.campus.modules.academic.model.ScoreRelease">
+    SELECT <include refid="columns"/>
+    FROM acad_score_release
+    WHERE teaching_class_id = #{teachingClassId}
+    ORDER BY release_version DESC
+    LIMIT 1
+  </select>
+
+  <select id="selectPublished" resultType="com.campus.modules.academic.model.ScoreRelease">
+    SELECT <include refid="columns"/>
+    FROM acad_score_release
+    WHERE teaching_class_id = #{teachingClassId}
+      AND status = 'PUBLISHED'
+    ORDER BY release_version DESC
+    LIMIT 1
+  </select>
+
+  <select id="selectById" resultType="com.campus.modules.academic.model.ScoreRelease">
+    SELECT <include refid="columns"/>
+    FROM acad_score_release
+    WHERE id = #{id}
+  </select>
+
+  <insert id="insert">
+    INSERT INTO acad_score_release (
+      id, teaching_class_id, release_version, status, created_by, updated_by
+    ) VALUES (
+      #{id}, #{teachingClassId}, #{releaseVersion}, #{status}, #{createdBy}, #{updatedBy}
+    )
+  </insert>
+
+  <update id="markPublished">
+    UPDATE acad_score_release
+    SET status = 'PUBLISHED',
+        published_at = #{publishedAt},
+        updated_by = #{updatedBy},
+        updated_at = CURRENT_TIMESTAMP(3)
+    WHERE id = #{id}
+      AND status = 'DRAFT'
+  </update>
+
+</mapper>

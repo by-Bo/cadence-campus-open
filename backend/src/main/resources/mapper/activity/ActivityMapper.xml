@@ -1,0 +1,204 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.modules.activity.mapper.ActivityMapper">
+  <sql id="activityColumns">
+    a.id,
+    a.title,
+    a.space_id,
+    a.starts_at,
+    a.ends_at,
+    a.quota,
+    a.remain_quota,
+    a.status,
+    a.version,
+    a.created_at,
+    sg.id AS signup_id,
+    sg.status AS signup_status,
+    sg.checked_at AS signup_checked_at
+  </sql>
+
+  <insert id="insert">
+    INSERT INTO act_activity
+      (id, title, space_id, starts_at, ends_at, quota, remain_quota, status,
+       version, created_by, updated_by, is_demo)
+    VALUES
+      (#{activity.id}, #{activity.title}, #{activity.spaceId}, #{activity.startsAt},
+       #{activity.endsAt}, #{activity.quota}, #{activity.remainQuota}, #{activity.status},
+       0, #{actorId}, #{actorId}, FALSE)
+  </insert>
+
+  <update id="update">
+    UPDATE act_activity
+    SET title = #{activity.title},
+        space_id = #{activity.spaceId},
+        starts_at = #{activity.startsAt},
+        ends_at = #{activity.endsAt},
+        quota = #{activity.quota},
+        remain_quota = #{activity.remainQuota},
+        status = #{activity.status},
+        version = version + 1,
+        updated_by = #{actorId},
+        updated_at = CURRENT_TIMESTAMP(3)
+    WHERE id = #{activity.id} AND version = #{activity.version}
+  </update>
+
+  <select id="findById" resultType="com.campus.modules.activity.model.ActivityRecord">
+    SELECT <include refid="activityColumns"/>
+    FROM act_activity a
+    LEFT JOIN act_signup sg
+      ON sg.activity_id = a.id
+     AND sg.account_id = #{accountId}
+     AND sg.cancelled_at IS NULL
+    WHERE a.id = #{activityId}
+    ORDER BY sg.created_at DESC
+    LIMIT 1
+  </select>
+
+  <select id="lockById" resultType="com.campus.modules.activity.model.ActivityRecord">
+    SELECT id, title, space_id, starts_at, ends_at, quota, remain_quota,
+           status, version, created_at, NULL AS signup_id, NULL AS signup_status,
+           NULL AS signup_checked_at
+    FROM act_activity
+    WHERE id = #{activityId}
+    FOR UPDATE
+  </select>
+
+  <select id="findPage" resultType="com.campus.modules.activity.model.ActivityRecord">
+    SELECT <include refid="activityColumns"/>
+    FROM act_activity a
+    LEFT JOIN act_signup sg
+      ON sg.activity_id = a.id
+     AND sg.account_id = #{accountId}
+     AND sg.cancelled_at IS NULL
+    <where>
+      <if test="status != null and status != ''">AND a.status = #{status}</if>
+      <if test="from != null">AND a.ends_at &gt;= #{from}</if>
+      <if test="through != null">AND a.starts_at &lt;= #{through}</if>
+    </where>
+    ORDER BY a.starts_at, a.id
+    LIMIT #{size} OFFSET #{offset}
+  </select>
+
+  <select id="countPage" resultType="long">
+    SELECT COUNT(*)
+    FROM act_activity a
+    <where>
+      <if test="status != null and status != ''">AND a.status = #{status}</if>
+      <if test="from != null">AND a.ends_at &gt;= #{from}</if>
+      <if test="through != null">AND a.starts_at &lt;= #{through}</if>
+    </where>
+  </select>
+
+  <select id="findMine" resultType="com.campus.modules.activity.model.ActivityRecord">
+    SELECT <include refid="activityColumns"/>
+    FROM act_activity a
+    JOIN act_signup sg ON sg.activity_id = a.id
+    WHERE sg.account_id = #{accountId}
+    ORDER BY sg.created_at DESC, sg.id DESC
+    LIMIT #{size} OFFSET #{offset}
+  </select>
+
+  <select id="countMine" resultType="long">
+    SELECT COUNT(*)
+    FROM act_signup sg
+    WHERE sg.account_id = #{accountId}
+  </select>
+
+  <update id="decrementQuota">
+    UPDATE act_activity
+    SET remain_quota = remain_quota - 1,
+        version = version + 1,
+        updated_at = CURRENT_TIMESTAMP(3)
+    WHERE id = #{activityId}
+      AND status = 'PUBLISHED'
+      AND remain_quota &gt; 0
+      AND version = #{version}
+  </update>
+
+  <update id="incrementQuota">
+    UPDATE act_activity
+    SET remain_quota = remain_quota + 1,
+        version = version + 1,
+        updated_at = CURRENT_TIMESTAMP(3)
+    WHERE id = #{activityId}
+      AND remain_quota &lt; quota
+  </update>
+
+  <insert id="insertSignup">
+    INSERT INTO act_signup
+      (id, activity_id, account_id, status, created_by, updated_by, is_demo)
+    VALUES
+      (#{signup.id}, #{signup.activityId}, #{signup.accountId}, 'ACTIVE',
+       #{actorId}, #{actorId}, FALSE)
+  </insert>
+
+  <select id="findActiveSignupForUpdate" resultType="com.campus.modules.activity.model.SignupRecord">
+    SELECT sg.id, sg.activity_id, sg.account_id, a.display_name AS owner, sg.status,
+           sg.created_at, sg.cancelled_at, sg.checked_at
+    FROM act_signup sg
+    JOIN sys_account a ON a.id = sg.account_id
+    WHERE sg.activity_id = #{activityId}
+      AND sg.account_id = #{accountId}
+      AND sg.cancelled_at IS NULL
+    FOR UPDATE
+  </select>
+
+  <select id="findSignupForUpdate" resultType="com.campus.modules.activity.model.SignupRecord">
+    SELECT sg.id, sg.activity_id, sg.account_id, a.display_name AS owner, sg.status,
+           sg.created_at, sg.cancelled_at, sg.checked_at
+    FROM act_signup sg
+    JOIN sys_account a ON a.id = sg.account_id
+    WHERE sg.id = #{signupId}
+    FOR UPDATE
+  </select>
+
+  <update id="cancelSignup">
+    UPDATE act_signup
+    SET status = 'CANCELLED',
+        cancelled_at = CURRENT_TIMESTAMP(3),
+        updated_by = #{actorId},
+        updated_at = CURRENT_TIMESTAMP(3)
+    WHERE id = #{signupId}
+      AND status = 'ACTIVE'
+      AND cancelled_at IS NULL
+      AND checked_at IS NULL
+  </update>
+
+  <update id="checkInSignup">
+    UPDATE act_signup
+    SET status = 'CHECKED_IN',
+        checked_at = #{checkedAt},
+        updated_by = #{actorId},
+        updated_at = CURRENT_TIMESTAMP(3)
+    WHERE id = #{signupId}
+      AND status = 'ACTIVE'
+      AND checked_at IS NULL
+  </update>
+
+  <select id="findSignups" resultType="com.campus.modules.activity.model.SignupRecord">
+    SELECT sg.id, sg.activity_id, sg.account_id, a.display_name AS owner, sg.status,
+           sg.created_at, sg.cancelled_at, sg.checked_at
+    FROM act_signup sg
+    JOIN sys_account a ON a.id = sg.account_id
+    WHERE sg.activity_id = #{activityId}
+    <if test="status != null and status != ''">AND sg.status = #{status}</if>
+    ORDER BY sg.created_at, sg.id
+    LIMIT #{size} OFFSET #{offset}
+  </select>
+
+  <select id="countSignups" resultType="long">
+    SELECT COUNT(*)
+    FROM act_signup sg
+    WHERE sg.activity_id = #{activityId}
+    <if test="status != null and status != ''">AND sg.status = #{status}</if>
+  </select>
+
+  <select id="findSignupsForExport" resultType="com.campus.modules.activity.model.SignupRecord">
+    SELECT sg.id, sg.activity_id, sg.account_id, a.display_name AS owner, sg.status,
+           sg.created_at, sg.cancelled_at, sg.checked_at
+    FROM act_signup sg
+    JOIN sys_account a ON a.id = sg.account_id
+    WHERE sg.activity_id = #{activityId}
+    ORDER BY sg.created_at, sg.id
+  </select>
+</mapper>

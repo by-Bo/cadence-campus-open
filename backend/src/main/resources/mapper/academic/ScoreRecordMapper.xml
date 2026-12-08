@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.modules.academic.mapper.ScoreRecordMapper">
+
+  <sql id="columns">
+    id, release_id, student_id, score_item_id, score,
+    created_by, created_at, updated_by, updated_at
+  </sql>
+
+  <select id="selectByRelease" resultType="com.campus.modules.academic.model.ScoreRecord">
+    SELECT <include refid="columns"/>
+    FROM acad_score_record
+    WHERE release_id = #{releaseId}
+    ORDER BY student_id ASC, score_item_id ASC
+  </select>
+
+  <select id="selectByReleaseAndStudents" resultType="com.campus.modules.academic.model.ScoreRecord">
+    SELECT <include refid="columns"/>
+    FROM acad_score_record
+    WHERE release_id = #{releaseId}
+      AND student_id IN
+      <foreach collection="studentIds" item="sid" open="(" separator="," close=")">
+        #{sid}
+      </foreach>
+    ORDER BY student_id ASC, score_item_id ASC
+  </select>
+
+  <select id="selectByKey" resultType="com.campus.modules.academic.model.ScoreRecord">
+    SELECT <include refid="columns"/>
+    FROM acad_score_record
+    WHERE release_id = #{releaseId}
+      AND student_id = #{studentId}
+      AND score_item_id = #{scoreItemId}
+  </select>
+
+  <select id="selectById" resultType="com.campus.modules.academic.model.ScoreRecord">
+    SELECT <include refid="columns"/>
+    FROM acad_score_record
+    WHERE id = #{id}
+  </select>
+
+  <select id="countByItem" resultType="long">
+    SELECT COUNT(*)
+    FROM acad_score_record
+    WHERE score_item_id = #{scoreItemId}
+  </select>
+
+  <select id="maxScoreOfItem" resultType="java.math.BigDecimal">
+    SELECT MAX(score)
+    FROM acad_score_record
+    WHERE score_item_id = #{scoreItemId}
+  </select>
+
+  <select id="selectStudentsWithDraftScores" resultType="string">
+    SELECT DISTINCT r.student_id
+    FROM acad_score_record r
+    JOIN acad_score_release rel ON rel.id = r.release_id
+    WHERE rel.teaching_class_id = #{teachingClassId}
+      AND rel.status = 'DRAFT'
+      AND r.student_id IN
+      <foreach collection="studentIds" item="sid" open="(" separator="," close=")">
+        #{sid}
+      </foreach>
+  </select>
+
+  <insert id="insert">
+    INSERT INTO acad_score_record (
+      id, release_id, student_id, score_item_id, score, created_by, updated_by
+    ) VALUES (
+      #{id}, #{releaseId}, #{studentId}, #{scoreItemId}, #{score}, #{createdBy}, #{updatedBy}
+    )
+  </insert>
+
+  <update id="updateScore">
+    UPDATE acad_score_record
+    SET score = #{score},
+        updated_by = #{updatedBy},
+        updated_at = CURRENT_TIMESTAMP(3)
+    WHERE id = #{id}
+  </update>
+
+  <select id="selectPublishedByStudent" resultType="com.campus.modules.academic.model.MyScoreRow">
+    SELECT
+      r.id AS release_id,
+      r.release_version,
+      tc.semester_id,
+      sem.name AS semester_name,
+      r.published_at,
+      tc.id AS teaching_class_id,
+      tc.class_code,
+      c.id AS course_id,
+      c.course_code,
+      c.name AS course_name,
+      ta.display_name AS teacher_name,
+      i.id AS score_item_id,
+      i.item_code,
+      i.item_name,
+      i.weight,
+      i.max_score,
+      i.sort_order,
+      sr.score
+    FROM acad_score_record sr
+    JOIN acad_score_release r ON r.id = sr.release_id AND r.status = 'PUBLISHED'
+    JOIN acad_teaching_class tc ON tc.id = r.teaching_class_id
+    JOIN acad_semester sem ON sem.id = tc.semester_id
+    JOIN acad_course c ON c.id = tc.course_id
+    LEFT JOIN sys_account ta ON ta.id = tc.teacher_id
+    JOIN acad_score_item i ON i.id = sr.score_item_id
+    WHERE sr.student_id = #{studentId}
+    <if test="semesterId != null and semesterId != ''">
+      AND tc.semester_id = #{semesterId}
+    </if>
+    <if test="teachingClassId != null and teachingClassId != ''">
+      AND tc.id = #{teachingClassId}
+    </if>
+    ORDER BY sem.start_date DESC, tc.class_code ASC, i.sort_order ASC, i.item_code ASC
+  </select>
+
+</mapper>

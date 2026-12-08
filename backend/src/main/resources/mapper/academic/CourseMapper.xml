@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.modules.academic.mapper.CourseMapper">
+
+  <sql id="columns">
+    id, course_code, name, credits, enabled,
+    created_by, created_at, updated_by, updated_at
+  </sql>
+
+  <sql id="filters">
+    <where>
+      <if test="keyword != null and keyword != ''">
+        AND (course_code LIKE CONCAT('%', #{keyword}, '%')
+             OR name LIKE CONCAT('%', #{keyword}, '%'))
+      </if>
+      <if test="enabled != null">
+        AND enabled = #{enabled}
+      </if>
+    </where>
+  </sql>
+
+  <select id="selectPage" resultType="com.campus.modules.academic.model.Course">
+    SELECT <include refid="columns"/>
+    FROM acad_course
+    <include refid="filters"/>
+    ORDER BY course_code ASC, id ASC
+    LIMIT #{limit} OFFSET #{offset}
+  </select>
+
+  <select id="countPage" resultType="long">
+    SELECT COUNT(*)
+    FROM acad_course
+    <include refid="filters"/>
+  </select>
+
+  <select id="selectById" resultType="com.campus.modules.academic.model.Course">
+    SELECT <include refid="columns"/>
+    FROM acad_course
+    WHERE id = #{id}
+  </select>
+
+  <select id="countByCode" resultType="long">
+    SELECT COUNT(*)
+    FROM acad_course
+    WHERE course_code = #{courseCode}
+    <if test="excludeId != null and excludeId != ''">
+      AND id &lt;&gt; #{excludeId}
+    </if>
+  </select>
+
+  <insert id="insert">
+    INSERT INTO acad_course (
+      id, course_code, name, credits, enabled, created_by, updated_by
+    ) VALUES (
+      #{id}, #{courseCode}, #{name}, #{credits}, #{enabled}, #{createdBy}, #{updatedBy}
+    )
+  </insert>
+
+  <update id="update">
+    UPDATE acad_course
+    SET name = #{name},
+        credits = #{credits},
+        updated_by = #{updatedBy},
+        updated_at = CURRENT_TIMESTAMP(3)
+    WHERE id = #{id}
+  </update>
+
+  <update id="updateEnabled">
+    UPDATE acad_course
+    SET enabled = #{enabled},
+        updated_by = #{updatedBy},
+        updated_at = CURRENT_TIMESTAMP(3)
+    WHERE id = #{id}
+  </update>
+
+  <select id="countTeachingClasses" resultType="long">
+    SELECT COUNT(*)
+    FROM acad_teaching_class
+    WHERE course_id = #{courseId}
+  </select>
+
+</mapper>

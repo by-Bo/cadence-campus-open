@@ -1,0 +1,7 @@
+### Backend health (start CampusApplication first)
+GET http://127.0.0.1:8081/api/health
+Accept: application/json
+
+### Vite same-origin API proxy (start frontend dev first; update port if necessary)
+GET http://127.0.0.1:5173/api/health
+Accept: application/json

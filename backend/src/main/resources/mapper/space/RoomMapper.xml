@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.modules.space.mapper.RoomMapper">
+  <select id="findRooms" resultType="com.campus.modules.space.model.RoomSummary">
+    SELECT space_code AS id, building_code AS building, floor_no, room_number, capacity
+    FROM space_node
+    <where>
+      node_type = 'ROOM'
+      <if test="building != null">AND building_code = #{building}</if>
+      <if test="floor != null">AND floor_no = #{floor}</if>
+    </where>
+    ORDER BY building_code, floor_no, room_number
+  </select>
+</mapper>

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.modules.academic.mapper.ScoreCorrectionMapper">
+
+  <sql id="columns">
+    id, score_record_id, old_score, new_score, reason,
+    created_by, created_at, updated_by, updated_at
+  </sql>
+
+  <insert id="insert">
+    INSERT INTO acad_score_correction (
+      id, score_record_id, old_score, new_score, reason, created_by, updated_by
+    ) VALUES (
+      #{id}, #{scoreRecordId}, #{oldScore}, #{newScore}, #{reason}, #{createdBy}, #{updatedBy}
+    )
+  </insert>
+
+  <select id="selectByRecord" resultType="com.campus.modules.academic.model.ScoreCorrection">
+    SELECT <include refid="columns"/>
+    FROM acad_score_correction
+    WHERE score_record_id = #{scoreRecordId}
+    ORDER BY created_at ASC, id ASC
+  </select>
+
+  <select id="selectByReleaseAndStudent" resultType="com.campus.modules.academic.model.ScoreCorrection">
+    SELECT c.id, c.score_record_id, c.old_score, c.new_score, c.reason,
+           c.created_by, c.created_at, c.updated_by, c.updated_at
+    FROM acad_score_correction c
+    JOIN acad_score_record r ON r.id = c.score_record_id
+    WHERE r.release_id = #{releaseId}
+      AND r.student_id = #{studentId}
+    ORDER BY c.created_at ASC, c.id ASC
+  </select>
+
+</mapper>

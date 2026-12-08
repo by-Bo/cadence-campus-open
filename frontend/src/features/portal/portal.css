@@ -1,0 +1,44 @@
+.portal { --portal-ink:#20344b; --portal-muted:#526478; --portal-line:#dce4ec; --portal-accent:#204f76; color:var(--portal-ink); margin:0 auto; max-width:71rem; }
+.portal .portal-heading { margin:0 0 1.125rem; }
+.portal .portal-heading h1 { margin:0; line-height:1.25; overflow-wrap:anywhere; }
+.portal .portal-heading p { margin:.5rem 0 0; color:var(--portal-muted); }
+.portal .portal-panel { background:#fff; border:1px solid var(--portal-line); border-radius:16px; padding:clamp(.85rem,3vw,1.45rem); margin-block:.85rem; min-width:0; }
+.portal .portal-panel h2 { font-size:1.15rem; margin:.15rem 0 .5rem; }
+.portal p { line-height:1.55; overflow-wrap:anywhere; }
+.portal .portal-list { list-style:none; margin:0; padding-inline-start:0; }
+.portal .portal-panel.portal-list { margin-block:.85rem; padding-inline-start:clamp(.85rem,3vw,1.45rem); }
+.portal .portal-list > li { padding-block:.8rem; }
+.portal .portal-list > li + li { border-top:1px solid var(--portal-line); }
+.portal .portal-list p { margin:.35rem 0; }
+.portal .portal-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr)); gap:.8rem; }
+.portal .portal-tiles { list-style:none; margin:0; padding:0; }
+.portal .portal-tiles a { border:1px solid var(--portal-line); background:white; border-radius:14px; display:flex; align-items:center; min-height:76px; padding:.8rem; gap:.7rem; text-decoration:none; }
+.portal .portal-tiles a > span { min-width:0; }
+.portal .portal-tiles a span span { display:block; color:var(--portal-muted); margin-top:.25rem; font-size:.9rem; }
+.portal .portal-actions { display:flex; flex-wrap:wrap; gap:.65rem; align-items:end; margin-block:.65rem; }
+.portal .portal-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr)); gap:.85rem; margin-block:.6rem; }
+.portal .portal-editor { display:grid; gap:.65rem; margin-top:.65rem; }
+.portal .portal-grow { flex:1 1 15rem; }
+.portal label { display:block; min-width:0; font-weight:600; }
+.portal input:not([type=checkbox]), .portal select, .portal textarea { display:block; width:100%; min-width:0; min-height:44px; font:inherit; border:1px solid #a8b8c7; border-radius:8px; color:var(--portal-ink); background:white; padding:.55rem; margin-top:.25rem; }
+.portal .portal-check { min-height:44px; display:flex; align-items:center; gap:.5rem; }
+.portal .portal-check input { flex:0 0 auto; }
+.portal button { min-height:44px; padding:.5rem .75rem; border:1px solid #a8b8c7; border-radius:9px; color:var(--portal-ink); background:#fff; font:inherit; max-width:100%; overflow-wrap:anywhere; }
+.portal button[aria-pressed=true] { background:#e5f0f9; border-color:var(--portal-accent); }
+.portal button.primary { background:var(--portal-accent); color:white; border-color:var(--portal-accent); }
+.portal button:disabled { opacity:.52; }
+.portal a { display:inline-flex; align-items:center; min-height:44px; color:var(--portal-accent); text-decoration:underline; text-underline-offset:.2em; overflow-wrap:anywhere; }
+.portal :is(a,button,input,textarea,select,summary):focus-visible { outline:2px solid var(--portal-accent); outline-offset:3px; }
+.portal .portal-body { white-space:pre-wrap; }
+.portal .portal-large { font-size:1.3em; }
+.portal .portal-highlight { background:#e6f1fa; border-inline-start:4px solid var(--portal-accent); padding:.5rem; scroll-margin-top:5rem; }
+.portal .portal-stat { font-size:1.65rem; font-weight:700; margin-block:.35rem; }
+.portal meter { display:block; min-width:0; width:100%; height:1rem; }
+.portal meter::-webkit-meter-optimum-value { background:var(--portal-accent); }
+.portal .portal-segments { display:flex; gap:2px; height:.8rem; border:1px solid #a8b8c7; border-radius:5px; padding:2px; background:white; }
+.portal .portal-segments span { flex-basis:0; min-width:1px; }
+.portal .portal-segments span[data-kind=teaching] { background:#415365; }
+.portal .portal-segments span[data-kind=reserved] { background:#a6c6df; }
+.portal .portal-segments span[data-kind=pending] { border:1px dashed #41607c; }
+.portal .portal-segments span[data-kind=closed] { background:#b9bec6; }
+.portal summary { display:list-item; min-height:44px; padding-block:.55rem; cursor:pointer; }

@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.modules.academic.mapper.ScoreItemMapper">
+
+  <sql id="columns">
+    id, teaching_class_id, item_code, item_name, weight, max_score, sort_order,
+    created_by, created_at, updated_by, updated_at
+  </sql>
+
+  <select id="selectByClass" resultType="com.campus.modules.academic.model.ScoreItem">
+    SELECT <include refid="columns"/>
+    FROM acad_score_item
+    WHERE teaching_class_id = #{teachingClassId}
+    ORDER BY sort_order ASC, item_code ASC, id ASC
+  </select>
+
+  <select id="selectById" resultType="com.campus.modules.academic.model.ScoreItem">
+    SELECT <include refid="columns"/>
+    FROM acad_score_item
+    WHERE id = #{id}
+  </select>
+
+  <select id="selectByIdInClass" resultType="com.campus.modules.academic.model.ScoreItem">
+    SELECT <include refid="columns"/>
+    FROM acad_score_item
+    WHERE id = #{id}
+      AND teaching_class_id = #{teachingClassId}
+  </select>
+
+  <select id="countByCode" resultType="long">
+    SELECT COUNT(*)
+    FROM acad_score_item
+    WHERE teaching_class_id = #{teachingClassId}
+      AND item_code = #{itemCode}
+    <if test="excludeId != null and excludeId != ''">
+      AND id &lt;&gt; #{excludeId}
+    </if>
+  </select>
+
+  <select id="countByName" resultType="long">
+    SELECT COUNT(*)
+    FROM acad_score_item
+    WHERE teaching_class_id = #{teachingClassId}
+      AND item_name = #{itemName}
+    <if test="excludeId != null and excludeId != ''">
+      AND id &lt;&gt; #{excludeId}
+    </if>
+  </select>
+
+  <select id="maxSortOrder" resultType="java.lang.Integer">
+    SELECT MAX(sort_order)
+    FROM acad_score_item
+    WHERE teaching_class_id = #{teachingClassId}
+  </select>
+
+  <insert id="insert">
+    INSERT INTO acad_score_item (
+      id, teaching_class_id, item_code, item_name, weight, max_score, sort_order,
+      created_by, updated_by
+    ) VALUES (
+      #{id}, #{teachingClassId}, #{itemCode}, #{itemName}, #{weight}, #{maxScore}, #{sortOrder},
+      #{createdBy}, #{updatedBy}
+    )
+  </insert>
+
+  <update id="update">
+    UPDATE acad_score_item
+    SET item_name = #{itemName},
+        weight = #{weight},
+        max_score = #{maxScore},
+        sort_order = #{sortOrder},
+        updated_by = #{updatedBy},
+        updated_at = CURRENT_TIMESTAMP(3)
+    WHERE id = #{id}
+  </update>
+
+  <delete id="deleteById">
+    DELETE FROM acad_score_item WHERE id = #{id}
+  </delete>
+
+</mapper>

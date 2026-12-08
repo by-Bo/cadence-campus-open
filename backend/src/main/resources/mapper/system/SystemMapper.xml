@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.modules.system.mapper.SystemMapper">
+  <select id="selectParam" resultType="com.campus.modules.system.mapper.SystemMapper$ParamRow">
+    SELECT id, param_key AS paramKey, param_value AS paramValue, description,
+           COALESCE(UNIX_TIMESTAMP(updated_at) * 1000, 0) AS updatedAt
+    FROM sys_param WHERE param_key = #{key}
+  </select>
+  <select id="selectParams" resultType="com.campus.modules.system.mapper.SystemMapper$ParamRow">
+    SELECT id, param_key AS paramKey, param_value AS paramValue, description,
+           COALESCE(UNIX_TIMESTAMP(updated_at) * 1000, 0) AS updatedAt
+    FROM sys_param
+    <where><if test="key != null and key != ''">AND param_key LIKE CONCAT('%', #{key}, '%')</if></where>
+    ORDER BY param_key
+  </select>
+  <insert id="insertParam">
+    INSERT INTO sys_param (id, param_key, param_value, description, created_by, updated_by, is_demo)
+    VALUES (#{id}, #{key}, #{value}, #{description}, #{actor}, #{actor}, FALSE)
+  </insert>
+  <update id="updateParam">
+    UPDATE sys_param SET param_value = #{value}, description = #{description}, updated_by = #{actor},
+           updated_at = CURRENT_TIMESTAMP(3) WHERE id = #{id}
+  </update>
+
+  <select id="selectDicts" resultType="com.campus.modules.system.mapper.SystemMapper$DictRow">
+    SELECT id, dict_type AS dictType, item_code AS itemCode, item_label AS itemLabel, sort_order AS sortOrder,
+           enabled, COALESCE(UNIX_TIMESTAMP(updated_at) * 1000, 0) AS updatedAt
+    FROM sys_dict
+    <where>
+      <if test="type != null and type != ''">AND dict_type = #{type}</if>
+      <if test="code != null and code != ''">AND item_code LIKE CONCAT('%', #{code}, '%')</if>
+    </where>
+    ORDER BY dict_type, sort_order, item_code
+  </select>
+  <select id="selectDict" resultType="com.campus.modules.system.mapper.SystemMapper$DictRow">
+    SELECT id, dict_type AS dictType, item_code AS itemCode, item_label AS itemLabel, sort_order AS sortOrder,
+           enabled, COALESCE(UNIX_TIMESTAMP(updated_at) * 1000, 0) AS updatedAt
+    FROM sys_dict WHERE dict_type = #{type} AND item_code = #{code}
+  </select>
+  <insert id="insertDict">
+    INSERT INTO sys_dict (id, dict_type, item_code, item_label, sort_order, enabled,
+                          created_by, updated_by, is_demo)
+    VALUES (#{id}, #{type}, #{code}, #{label}, #{sortOrder}, TRUE, #{actor}, #{actor}, FALSE)
+  </insert>
+  <update id="updateDict">
+    UPDATE sys_dict SET item_label = #{label}, sort_order = #{sortOrder}, enabled = #{enabled},
+           updated_by = #{actor}, updated_at = CURRENT_TIMESTAMP(3) WHERE id = #{id}
+  </update>
+
+  <insert id="insertAudit">
+    INSERT INTO sys_audit_log (id, actor_id, active_role, module_name, action_code, biz_id, trace_id,
+                               outcome, before_snapshot, after_snapshot, duration_ms, created_by, updated_by, is_demo)
+    VALUES (#{id}, #{actorId}, #{role}, #{module}, #{action}, #{bizId}, #{traceId}, #{outcome},
+            #{before}, #{after}, #{durationMs}, #{actorId}, #{actorId}, FALSE)
+  </insert>
+  <sql id="auditFilters">
+    <where>
+      <if test="actor != null and actor != ''">AND actor_id LIKE CONCAT('%', #{actor}, '%')</if>
+      <if test="action != null and action != ''">AND action_code LIKE CONCAT('%', #{action}, '%')</if>
+      <if test="module != null and module != ''">AND module_name = #{module}</if>
+      <if test="from != null">AND created_at &gt;= FROM_UNIXTIME(#{from} / 1000.0)</if>
+      <if test="through != null">AND created_at &lt;= FROM_UNIXTIME(#{through} / 1000.0)</if>
+    </where>
+  </sql>
+  <select id="selectAudits" resultType="com.campus.modules.system.mapper.SystemMapper$AuditRow">
+    SELECT id, actor_id AS actorId, active_role AS activeRole, module_name AS moduleName,
+           action_code AS actionCode, biz_id AS bizId, outcome, before_snapshot AS beforeSnapshot,
+           after_snapshot AS afterSnapshot, duration_ms AS durationMs,
+           COALESCE(UNIX_TIMESTAMP(created_at) * 1000.0, 0) AS createdAt
+    FROM sys_audit_log <include refid="auditFilters"/>
+    ORDER BY created_at DESC, id DESC LIMIT #{size} OFFSET #{offset}
+  </select>
+  <select id="countAudits" resultType="long">
+    SELECT COUNT(*) FROM sys_audit_log <include refid="auditFilters"/>
+  </select>
+
+  <insert id="insertAttachment">
+    INSERT INTO sys_attachment (id, owner_id, biz_type, biz_id, original_name, storage_key,
+                                mime_type, size_bytes, sha256, status, created_by, updated_by, is_demo)
+    VALUES (#{row.id}, #{row.ownerId}, #{row.bizType}, #{row.bizId}, #{row.originalName}, #{row.storageKey},
+            #{row.mimeType}, #{row.sizeBytes}, #{row.sha256}, #{row.status}, #{row.ownerId}, #{row.ownerId}, FALSE)
+  </insert>
+  <select id="selectAttachment" resultType="com.campus.modules.system.mapper.SystemMapper$AttachmentRow">
+    SELECT id, owner_id AS ownerId, biz_type AS bizType, biz_id AS bizId, original_name AS originalName,
+           storage_key AS storageKey, mime_type AS mimeType, size_bytes AS sizeBytes, sha256, status,
+           COALESCE(UNIX_TIMESTAMP(created_at) * 1000.0, 0) AS createdAt
+    FROM sys_attachment WHERE id = #{id} AND status = 'ACTIVE'
+  </select>
+  <select id="selectAttachments" resultType="com.campus.modules.system.mapper.SystemMapper$AttachmentRow">
+    SELECT id, owner_id AS ownerId, biz_type AS bizType, biz_id AS bizId, original_name AS originalName,
+           storage_key AS storageKey, mime_type AS mimeType, size_bytes AS sizeBytes, sha256, status,
+           COALESCE(UNIX_TIMESTAMP(created_at) * 1000.0, 0) AS createdAt
+    FROM sys_attachment WHERE status = 'ACTIVE'
+    <if test="bizType != null and bizType != ''">AND biz_type = #{bizType}</if>
+    <if test="bizId != null and bizId != ''">AND biz_id = #{bizId}</if>
+    <if test="ownerId != null and ownerId != ''">AND owner_id = #{ownerId}</if>
+    ORDER BY created_at DESC
+  </select>
+
+  <select id="selectBatches" resultType="com.campus.modules.system.mapper.SystemMapper$BatchRow">
+    SELECT id, operator_id AS operatorId, biz_type AS bizType, status, total_rows AS totalRows,
+           error_detail AS errorDetail, COALESCE(UNIX_TIMESTAMP(created_at) * 1000.0, 0) AS createdAt
+    FROM sys_import_batch
+    <where>
+      <if test="bizType != null and bizType != ''">AND biz_type = #{bizType}</if>
+      <if test="status != null and status != ''">AND status = #{status}</if>
+    </where>
+    ORDER BY created_at DESC LIMIT #{size} OFFSET #{offset}
+  </select>
+  <select id="countBatches" resultType="long">
+    SELECT COUNT(*) FROM sys_import_batch
+    <where>
+      <if test="bizType != null and bizType != ''">AND biz_type = #{bizType}</if>
+      <if test="status != null and status != ''">AND status = #{status}</if>
+    </where>
+  </select>
+</mapper>

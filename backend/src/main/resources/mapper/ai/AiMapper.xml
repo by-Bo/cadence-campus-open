@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.modules.ai.mapper.AiMapper">
+  <resultMap id="guideSection" type="com.campus.modules.portal.service.GuideReadService$GuideSection">
+    <constructor><arg column="guide_id" javaType="java.lang.String"/><arg column="version_id" javaType="java.lang.String"/><arg column="title" javaType="java.lang.String"/><arg column="anchor" javaType="java.lang.String"/><arg column="text" javaType="java.lang.String"/></constructor>
+  </resultMap>
+  <select id="search" resultMap="guideSection">
+    SELECT g.id AS guide_id,v.id AS version_id,g.title,c.section_anchor AS anchor,c.content AS text
+    FROM ai_knowledge_chunk c JOIN portal_guide_version v ON c.guide_version_id=v.id JOIN portal_guide g ON g.id=v.guide_id
+    WHERE g.enabled=TRUE AND c.enabled=TRUE AND v.status='PUBLISHED'
+      AND (c.effective_from IS NULL OR c.effective_from &lt;=#{now}) AND (c.effective_to IS NULL OR c.effective_to &gt;#{now})
+      AND (v.effective_from IS NULL OR v.effective_from &lt;=#{now}) AND (v.effective_to IS NULL OR v.effective_to &gt;#{now})
+      AND (c.visible_roles='*' OR c.visible_roles LIKE CONCAT('%,',#{actor.role},',%'))
+      AND (v.visible_roles='*' OR v.visible_roles LIKE CONCAT('%,',#{actor.role},',%'))
+      AND ((v.scope_type='ALL' AND v.scope_id='*')
+        <foreach collection="actor.scopes" item="scope">OR ((#{scope.type}='ALL' AND #{scope.id}='*') OR (v.scope_type=#{scope.type} AND v.scope_id=#{scope.id}))</foreach>)
+      <choose><when test="terms != null and terms.size() &gt; 0">AND (<foreach collection="terms" item="term" separator=" OR ">(g.title LIKE CONCAT('%',#{term},'%') OR c.content LIKE CONCAT('%',#{term},'%'))</foreach>)</when><otherwise>AND 1=0</otherwise></choose>
+    ORDER BY g.id,v.version_no DESC,c.section_anchor LIMIT 200
+  </select>
+</mapper>

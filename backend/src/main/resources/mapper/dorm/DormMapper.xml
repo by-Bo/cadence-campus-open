@@ -1,0 +1,158 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.modules.dorm.mapper.DormMapper">
+
+  <sql id="roomColumns">
+    sn.id AS space_id, sn.space_code AS room_code, sn.name AS room_name, sn.building_code, sn.floor_no,
+    sn.capacity, sn.enabled,
+    (SELECT COUNT(1) FROM dorm_bed b WHERE b.space_id = sn.id) AS bed_count,
+    (SELECT COUNT(1) FROM dorm_bed b JOIN dorm_stay_record st ON st.bed_id = b.id AND st.ends_at IS NULL
+      WHERE b.space_id = sn.id) AS occupied_count
+  </sql>
+
+  <select id="selectRooms" resultType="com.campus.modules.dorm.model.DormRoomRow">
+    SELECT <include refid="roomColumns"/>
+    FROM space_node sn
+    WHERE sn.node_type = 'ROOM'
+      AND EXISTS (SELECT 1 FROM dorm_bed b WHERE b.space_id = sn.id)
+    <if test="building != null and building != ''">AND sn.building_code = #{building}</if>
+    ORDER BY sn.building_code, sn.floor_no, sn.room_number
+    LIMIT #{limit} OFFSET #{offset}
+  </select>
+
+  <select id="countRooms" resultType="long">
+    SELECT COUNT(1) FROM space_node sn
+    WHERE sn.node_type = 'ROOM'
+      AND EXISTS (SELECT 1 FROM dorm_bed b WHERE b.space_id = sn.id)
+    <if test="building != null and building != ''">AND sn.building_code = #{building}</if>
+  </select>
+
+  <select id="selectRoomBySpaceId" resultType="com.campus.modules.dorm.model.DormRoomRow">
+    SELECT <include refid="roomColumns"/>
+    FROM space_node sn
+    WHERE sn.id = #{spaceId}
+  </select>
+
+  <select id="selectRoomByCode" resultType="com.campus.modules.dorm.model.DormRoomRow">
+    SELECT <include refid="roomColumns"/>
+    FROM space_node sn
+    WHERE sn.space_code = #{spaceCode}
+  </select>
+
+  <select id="countEnabledStudent" resultType="int">
+    SELECT COUNT(1) FROM sys_account a WHERE a.id = #{studentId} AND a.enabled = TRUE
+  </select>
+
+  <select id="selectBeds" resultType="com.campus.modules.dorm.model.DormBedRow">
+    SELECT b.id, b.space_id, b.bed_code, b.enabled, b.created_at,
+           st.id AS active_stay_id, st.student_id AS active_student_id,
+           sa.display_name AS active_student_name, st.starts_at AS occupied_since
+    FROM dorm_bed b
+    LEFT JOIN dorm_stay_record st ON st.bed_id = b.id AND st.ends_at IS NULL
+    LEFT JOIN sys_account sa ON sa.id = st.student_id
+    WHERE b.space_id = #{spaceId}
+    ORDER BY b.bed_code
+  </select>
+
+  <select id="selectBed" resultType="com.campus.modules.dorm.model.DormBedRow">
+    SELECT b.id, b.space_id, b.bed_code, b.enabled, b.created_at, sn.name AS room_name, sn.space_code AS room_code,
+           sn.building_code, sn.floor_no
+    FROM dorm_bed b
+    LEFT JOIN space_node sn ON sn.id = b.space_id
+    WHERE b.id = #{bedId}
+  </select>
+
+  <select id="lockBed" resultType="com.campus.modules.dorm.model.DormBedRow">
+    SELECT b.id, b.space_id, b.bed_code, b.enabled
+    FROM dorm_bed b
+    WHERE b.id = #{bedId}
+    FOR UPDATE
+  </select>
+
+  <sql id="stayColumns">
+    st.id, st.bed_id, st.student_id, st.starts_at, st.ends_at, st.change_reason, st.stay_type, st.created_at,
+    b.bed_code, b.space_id, sn.space_code AS room_code, sn.name AS room_name, sn.building_code, sn.floor_no,
+    sa.display_name AS student_name
+  </sql>
+
+  <sql id="stayJoins">
+    FROM dorm_stay_record st
+    JOIN dorm_bed b ON b.id = st.bed_id
+    LEFT JOIN space_node sn ON sn.id = b.space_id
+    LEFT JOIN sys_account sa ON sa.id = st.student_id
+  </sql>
+
+  <select id="selectActiveStayByStudent" resultType="com.campus.modules.dorm.model.DormStayRow">
+    SELECT <include refid="stayColumns"/>
+    <include refid="stayJoins"/>
+    WHERE st.student_id = #{studentId} AND st.ends_at IS NULL
+    ORDER BY st.starts_at DESC
+    LIMIT 1
+  </select>
+
+  <select id="selectActiveStayById" resultType="com.campus.modules.dorm.model.DormStayRow">
+    SELECT <include refid="stayColumns"/>
+    <include refid="stayJoins"/>
+    WHERE st.id = #{id} AND st.ends_at IS NULL
+  </select>
+
+  <select id="selectStayById" resultType="com.campus.modules.dorm.model.DormStayRow">
+    SELECT <include refid="stayColumns"/>
+    <include refid="stayJoins"/>
+    WHERE st.id = #{id}
+  </select>
+
+  <select id="selectActiveStayByBed" resultType="com.campus.modules.dorm.model.DormStayRow">
+    SELECT <include refid="stayColumns"/>
+    <include refid="stayJoins"/>
+    WHERE st.bed_id = #{bedId} AND st.ends_at IS NULL
+  </select>
+
+  <select id="selectStayHistory" resultType="com.campus.modules.dorm.model.DormStayRow">
+    SELECT <include refid="stayColumns"/>
+    <include refid="stayJoins"/>
+    WHERE st.student_id = #{studentId}
+    ORDER BY st.starts_at DESC
+    LIMIT 50
+  </select>
+
+  <sql id="stayFilters">
+    <if test="active != null">
+      <choose>
+        <when test="active">AND st.ends_at IS NULL</when>
+        <otherwise>AND st.ends_at IS NOT NULL</otherwise>
+      </choose>
+    </if>
+    <if test="studentId != null and studentId != ''">AND st.student_id = #{studentId}</if>
+    <if test="building != null and building != ''">AND sn.building_code = #{building}</if>
+  </sql>
+
+  <select id="selectStayPage" resultType="com.campus.modules.dorm.model.DormStayRow">
+    SELECT <include refid="stayColumns"/>
+    <include refid="stayJoins"/>
+    WHERE 1 = 1
+    <include refid="stayFilters"/>
+    ORDER BY st.starts_at DESC, st.id DESC
+    LIMIT #{limit} OFFSET #{offset}
+  </select>
+
+  <select id="countStayPage" resultType="long">
+    SELECT COUNT(1)
+    <include refid="stayJoins"/>
+    WHERE 1 = 1
+    <include refid="stayFilters"/>
+  </select>
+
+  <insert id="insertStay">
+    INSERT INTO dorm_stay_record (id, bed_id, student_id, starts_at, ends_at, stay_type, change_reason,
+                                  created_by, created_at, updated_by, updated_at, is_demo)
+    VALUES (#{id}, #{bedId}, #{studentId}, #{startsAt}, NULL, #{stayType}, #{changeReason},
+            #{actor}, CURRENT_TIMESTAMP(3), #{actor}, CURRENT_TIMESTAMP(3), FALSE)
+  </insert>
+
+  <update id="closeStay">
+    UPDATE dorm_stay_record
+    SET ends_at = #{endAt}, updated_by = #{actor}, updated_at = CURRENT_TIMESTAMP(3)
+    WHERE id = #{id} AND ends_at IS NULL
+  </update>
+</mapper>

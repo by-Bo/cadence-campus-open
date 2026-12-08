@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.modules.academic.mapper.AcademicPeriodMapper">
+
+  <sql id="columns">
+    id, semester_id, period_no, name, start_time, end_time,
+    created_by, created_at, updated_by, updated_at
+  </sql>
+
+  <select id="selectBySemester" resultType="com.campus.modules.academic.model.AcademicPeriod">
+    SELECT <include refid="columns"/>
+    FROM acad_period
+    WHERE semester_id = #{semesterId}
+    ORDER BY period_no ASC, id ASC
+  </select>
+
+  <select id="selectById" resultType="com.campus.modules.academic.model.AcademicPeriod">
+    SELECT <include refid="columns"/>
+    FROM acad_period
+    WHERE id = #{id}
+  </select>
+
+  <select id="countByPeriodNo" resultType="long">
+    SELECT COUNT(*)
+    FROM acad_period
+    WHERE semester_id = #{semesterId}
+      AND period_no = #{periodNo}
+    <if test="excludeId != null and excludeId != ''">
+      AND id &lt;&gt; #{excludeId}
+    </if>
+  </select>
+
+  <insert id="insert">
+    INSERT INTO acad_period (
+      id, semester_id, period_no, name, start_time, end_time,
+      created_by, updated_by
+    ) VALUES (
+      #{id}, #{semesterId}, #{periodNo}, #{name}, #{startTime}, #{endTime},
+      #{createdBy}, #{updatedBy}
+    )
+  </insert>
+
+  <update id="update">
+    UPDATE acad_period
+    SET period_no = #{periodNo},
+        name = #{name},
+        start_time = #{startTime},
+        end_time = #{endTime},
+        updated_by = #{updatedBy},
+        updated_at = CURRENT_TIMESTAMP(3)
+    WHERE id = #{id}
+  </update>
+
+  <delete id="deleteById">
+    DELETE FROM acad_period WHERE id = #{id}
+  </delete>
+
+  <select id="countClassSessionsOfSemester" resultType="long">
+    SELECT COUNT(*)
+    FROM acad_class_session cs
+    JOIN acad_teaching_class tc ON tc.id = cs.teaching_class_id
+    WHERE tc.semester_id = #{semesterId}
+  </select>
+
+</mapper>

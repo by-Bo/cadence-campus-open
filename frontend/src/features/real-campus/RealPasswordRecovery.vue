@@ -1,0 +1,11 @@
+<script setup lang="ts">
+import {ref} from 'vue'
+import { identityApi } from '../../services/apiContracts'
+const account=ref(''),secret=ref(''),requestNo=ref(''),code=ref(''),password=ref(''),resetToken=ref(''),status=ref(''),error=ref(''),busy=ref(false)
+async function act(fn:()=>Promise<void>){if(busy.value)return;busy.value=true;error.value='';try{await fn()}catch(e){error.value=e instanceof Error?e.message:'请求失败'}finally{busy.value=false}}
+const apply=()=>act(async()=>{const data=await identityApi.applyReset(account.value,secret.value);requestNo.value=data.requestNo;status.value='申请已提交，请保留申请编号和查询口令，等待授权人员核验。'})
+const progress=()=>act(async()=>{const data=await identityApi.resetProgress(requestNo.value,secret.value);status.value=`${data.status} · 剩余核验次数 ${data.attemptsLeft}`})
+const verify=()=>act(async()=>{const data=await identityApi.verifyReset(requestNo.value,secret.value,code.value);resetToken.value=data.resetToken;code.value='';status.value='核验通过，请设置新密码。'})
+const reset=()=>act(async()=>{await identityApi.confirmReset(resetToken.value,password.value);resetToken.value='';password.value='';status.value='密码已更新，请返回登录。'})
+</script>
+<template><section class="paper" style="padding:24px;display:grid;gap:14px"><h1>真实账号密码找回</h1><p class="muted">以服务端核验结果为准。验证码由授权流程发放；通知服务未交付时不模拟验证码。</p><form class="field" @submit.prevent="apply"><label>学号或工号<input v-model="account" required></label><label>自设查询口令<input v-model="secret" type="password" required></label><button class="primary" :disabled="busy">申请找回</button></form><div class="field"><label>申请编号<input v-model="requestNo"></label><button class="secondary" :disabled="busy||!requestNo||!secret" @click="progress">查询进度</button></div><form class="field" @submit.prevent="verify"><label>收到的核验码<input v-model="code" inputmode="numeric" required></label><button class="secondary" :disabled="busy||!requestNo||!secret">核验</button></form><form v-if="resetToken" class="field" @submit.prevent="reset"><label>新密码<input v-model="password" type="password" minlength="8" required></label><button class="primary" :disabled="busy">更新密码</button></form><p v-if="status" role="status">{{status}}</p><p v-if="error" class="feedback warn" role="alert">{{error}}</p><RouterLink to="/login?real=1">返回真实登录</RouterLink></section></template>

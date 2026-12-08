@@ -1,0 +1,205 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.modules.reservation.mapper.ReservationMapper">
+  <sql id="baseColumns">
+    r.id,
+    r.account_id,
+    a.display_name AS owner,
+    r.resource_id,
+    s.space_code AS room_id,
+    r.biz_no,
+    r.biz_date AS date,
+    r.start_minute,
+    r.end_minute,
+    r.people,
+    r.projector,
+    r.purpose,
+    r.status,
+    r.version,
+    r.review_deadline,
+    r.checked_at,
+    r.created_at,
+    s.building_code,
+    (SELECT ra.reason
+       FROM res_reservation_action ra
+      WHERE ra.reservation_id = r.id AND ra.reason IS NOT NULL
+      ORDER BY ra.created_at DESC, ra.id DESC
+      LIMIT 1) AS reason
+  </sql>
+
+  <sql id="baseFrom">
+    FROM res_reservation r
+    JOIN res_resource rr ON rr.id = r.resource_id
+    JOIN space_node s ON s.id = rr.space_id
+    JOIN sys_account a ON a.id = r.account_id
+  </sql>
+
+  <insert id="insert">
+    INSERT INTO res_reservation
+      (id, account_id, resource_id, biz_no, biz_date, start_minute, end_minute,
+       people, projector, purpose, status, version, review_deadline,
+       created_by, updated_by, is_demo)
+    VALUES
+      (#{reservation.id}, #{reservation.accountId}, #{reservation.resourceId},
+       #{reservation.bizNo}, #{reservation.date}, #{reservation.startMinute},
+       #{reservation.endMinute}, #{reservation.people}, #{reservation.projector},
+       #{reservation.purpose}, #{reservation.status}, #{reservation.version},
+       #{reservation.reviewDeadline}, #{actorId}, #{actorId}, FALSE)
+  </insert>
+
+  <select id="findById" resultType="com.campus.modules.reservation.model.ReservationRecord">
+    SELECT <include refid="baseColumns"/>
+    <include refid="baseFrom"/>
+    WHERE r.id = #{id}
+  </select>
+
+  <select id="findByIdForUpdate" resultType="com.campus.modules.reservation.model.ReservationRecord">
+    SELECT <include refid="baseColumns"/>
+    <include refid="baseFrom"/>
+    WHERE r.id = #{id}
+    FOR UPDATE
+  </select>
+
+  <select id="findByCode" resultType="com.campus.modules.reservation.model.ReservationRecord">
+    SELECT <include refid="baseColumns"/>
+    <include refid="baseFrom"/>
+    WHERE r.biz_no = #{fullCode}
+       OR RIGHT(REPLACE(r.biz_no, '-', ''), 8) = #{shortCode}
+       OR CONCAT('7294', RIGHT(r.biz_no, 4)) = #{shortCode}
+    ORDER BY r.created_at DESC
+    LIMIT 1
+  </select>
+
+  <select id="findOwn" resultType="com.campus.modules.reservation.model.ReservationRecord">
+    SELECT <include refid="baseColumns"/>
+    <include refid="baseFrom"/>
+    WHERE r.account_id = #{accountId}
+    <if test="date != null">AND r.biz_date = #{date}</if>
+    ORDER BY r.created_at DESC, r.id DESC
+    LIMIT #{size} OFFSET #{offset}
+  </select>
+
+  <select id="countOwn" resultType="long">
+    SELECT COUNT(*)
+    FROM res_reservation r
+    WHERE r.account_id = #{accountId}
+    <if test="date != null">AND r.biz_date = #{date}</if>
+  </select>
+
+  <sql id="adminFilters">
+    <where>
+      <if test="date != null">AND r.biz_date = #{date}</if>
+      <if test="spaceId != null and spaceId != ''">AND s.space_code = #{spaceId}</if>
+      <if test="status != null and status != ''">AND r.status = #{status}</if>
+      <if test="scopeBuildings != null and scopeBuildings.size() > 0">
+        AND s.building_code IN
+        <foreach collection="scopeBuildings" item="building" open="(" separator="," close=")">
+          #{building}
+        </foreach>
+      </if>
+    </where>
+  </sql>
+
+  <select id="findAdmin" resultType="com.campus.modules.reservation.model.ReservationRecord">
+    SELECT <include refid="baseColumns"/>
+    <include refid="baseFrom"/>
+    <include refid="adminFilters"/>
+    ORDER BY
+      CASE WHEN r.status = 'pending' THEN 0 ELSE 1 END,
+      r.biz_date, r.start_minute, r.created_at, r.id
+    LIMIT #{size} OFFSET #{offset}
+  </select>
+
+  <select id="countAdmin" resultType="long">
+    SELECT COUNT(*)
+    <include refid="baseFrom"/>
+    <include refid="adminFilters"/>
+  </select>
+
+  <update id="updateStatus">
+    UPDATE res_reservation
+    SET status = #{newStatus},
+        version = version + 1,
+        checked_at = COALESCE(#{checkedAt}, checked_at),
+        updated_by = #{actorId},
+        updated_at = CURRENT_TIMESTAMP(3)
+    WHERE id = #{id}
+      AND status = #{expectedStatus}
+      AND version = #{expectedVersion}
+  </update>
+
+  <insert id="insertAction">
+    INSERT INTO res_reservation_action
+      (id, reservation_id, actor_id, action_code, from_status, to_status, reason,
+       created_by, updated_by, is_demo)
+    VALUES
+      (#{action.id}, #{reservationId}, #{actorId}, #{action.actionCode},
+       #{action.fromStatus}, #{action.toStatus}, #{action.reason},
+       #{actorId}, #{actorId}, FALSE)
+  </insert>
+
+  <insert id="insertCheckIn">
+    INSERT INTO res_check_in
+      (id, reservation_id, operator_id, checked_at, mode, reason,
+       created_by, updated_by, is_demo)
+    VALUES
+      (#{id}, #{reservationId}, #{operatorId}, #{checkedAt}, #{mode}, #{reason},
+       #{operatorId}, #{operatorId}, FALSE)
+  </insert>
+
+  <select id="findActions" resultType="com.campus.modules.reservation.model.ReservationActionRecord">
+    SELECT id, action_code, from_status, to_status, reason, created_at
+    FROM res_reservation_action
+    WHERE reservation_id = #{reservationId}
+    ORDER BY created_at, id
+  </select>
+
+  <select id="findDuePending" resultType="com.campus.modules.reservation.model.ReservationRecord">
+    SELECT <include refid="baseColumns"/>
+    <include refid="baseFrom"/>
+    WHERE r.status = 'pending'
+      AND r.review_deadline IS NOT NULL
+      AND r.review_deadline &lt;= #{now}
+    ORDER BY r.review_deadline, r.id
+  </select>
+
+  <select id="findDueNoShow" resultType="com.campus.modules.reservation.model.ReservationRecord">
+    SELECT <include refid="baseColumns"/>
+    <include refid="baseFrom"/>
+    WHERE r.status = 'confirmed'
+      AND (r.biz_date &lt; #{date}
+        OR (r.biz_date = #{date} AND r.start_minute + #{graceMinutes} &lt; #{minute}))
+    ORDER BY r.biz_date, r.start_minute, r.id
+  </select>
+
+  <select id="findDueCompleted" resultType="com.campus.modules.reservation.model.ReservationRecord">
+    SELECT <include refid="baseColumns"/>
+    <include refid="baseFrom"/>
+    WHERE r.status = 'in_use'
+      AND (r.biz_date &lt; #{date}
+        OR (r.biz_date = #{date} AND r.end_minute &lt;= #{minute}))
+    ORDER BY r.biz_date, r.start_minute, r.id
+  </select>
+
+  <select id="findOccupancyFacts" resultType="com.campus.modules.reservation.service.ReservationReadService$OccupancyFact">
+    SELECT
+      s.space_code AS space_id,
+      r.biz_date AS date,
+      r.start_minute AS slot_start,
+      'RESERVATION' AS source_type,
+      r.id AS source_id,
+      r.status,
+      CASE WHEN c.id IS NULL THEN FALSE ELSE TRUE END AS checked_in,
+      UNIX_TIMESTAMP(COALESCE(c.checked_at, r.created_at)) * 1000.0 AS occurred_at
+    <include refid="baseFrom"/>
+    LEFT JOIN res_check_in c ON c.reservation_id = r.id
+    WHERE r.biz_date BETWEEN #{from} AND #{through}
+    <if test="scopeBuildings != null and scopeBuildings.size() > 0">
+      AND s.building_code IN
+      <foreach collection="scopeBuildings" item="building" open="(" separator="," close=")">
+        #{building}
+      </foreach>
+    </if>
+    ORDER BY r.biz_date, s.space_code, r.start_minute, r.id
+  </select>
+</mapper>

@@ -1,0 +1,308 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.modules.attendance.mapper.AttendanceTaskMapper">
+
+  <sql id="taskColumns">
+    t.id,
+    t.class_session_id,
+    tc.id AS teaching_class_id,
+    tc.class_code,
+    s.id AS semester_id,
+    s.name AS semester_name,
+    s.enabled AS semester_enabled,
+    c.id AS course_id,
+    c.course_code,
+    c.name AS course_name,
+    c.enabled AS course_enabled,
+    tc.teacher_id,
+    ta.display_name AS teacher_name,
+    cs.biz_date AS session_date,
+    cs.start_minute,
+    cs.end_minute,
+    cs.status AS session_status,
+    t.opens_at,
+    t.closes_at,
+    t.late_at,
+    t.status,
+    t.cancel_reason,
+    t.created_at,
+    t.updated_at
+  </sql>
+
+  <sql id="taskJoins">
+    FROM att_task t
+    JOIN acad_class_session cs ON cs.id = t.class_session_id
+    JOIN acad_teaching_class tc ON tc.id = cs.teaching_class_id
+    JOIN acad_semester s ON s.id = tc.semester_id
+    JOIN acad_course c ON c.id = tc.course_id
+    LEFT JOIN sys_account ta ON ta.id = tc.teacher_id
+  </sql>
+
+  <sql id="taskFilters">
+    <where>
+      <if test="semesterId != null and semesterId != ''">
+        AND s.id = #{semesterId}
+      </if>
+      <if test="teachingClassId != null and teachingClassId != ''">
+        AND tc.id = #{teachingClassId}
+      </if>
+      <if test="ownerTeacherId != null and ownerTeacherId != ''">
+        AND tc.teacher_id = #{ownerTeacherId}
+      </if>
+      <if test="dateFrom != null">
+        AND cs.biz_date &gt;= #{dateFrom}
+      </if>
+      <if test="dateTo != null">
+        AND cs.biz_date &lt;= #{dateTo}
+      </if>
+      <if test="taskStatus != null and taskStatus != ''">
+        <choose>
+          <when test="taskStatus == 'NOT_STARTED'">
+            AND t.status = 'NOT_STARTED' AND t.opens_at &gt; #{now}
+          </when>
+          <when test="taskStatus == 'OPEN'">
+            AND t.status = 'NOT_STARTED' AND t.opens_at &lt;= #{now} AND t.closes_at &gt; #{now}
+          </when>
+          <when test="taskStatus == 'CLOSED'">
+            AND (t.status = 'CLOSED' OR (t.status = 'NOT_STARTED' AND t.closes_at &lt;= #{now}))
+          </when>
+          <when test="taskStatus == 'CANCELLED'">
+            AND t.status = 'CANCELLED'
+          </when>
+          <otherwise>
+            AND 1 = 0
+          </otherwise>
+        </choose>
+      </if>
+    </where>
+  </sql>
+
+  <insert id="insert">
+    INSERT INTO att_task (
+      id, class_session_id, opens_at, closes_at, late_at, status, created_by, updated_by
+    ) VALUES (
+      #{id}, #{classSessionId}, #{opensAt}, #{closesAt}, #{lateAt}, #{status}, #{createdBy}, #{updatedBy}
+    )
+  </insert>
+
+  <select id="selectById" resultType="com.campus.modules.attendance.model.AttendanceTask">
+    SELECT id, class_session_id, opens_at, closes_at, late_at, status, cancel_reason,
+           created_by, created_at, updated_by, updated_at
+    FROM att_task
+    WHERE id = #{id}
+  </select>
+
+  <select id="selectByIdForUpdate" resultType="com.campus.modules.attendance.model.AttendanceTask">
+    SELECT id, class_session_id, opens_at, closes_at, late_at, status, cancel_reason,
+           created_by, created_at, updated_by, updated_at
+    FROM att_task
+    WHERE id = #{id}
+    FOR UPDATE
+  </select>
+
+  <select id="selectDetail" resultType="com.campus.modules.attendance.model.AttendanceTaskRow">
+    SELECT <include refid="taskColumns"/>
+    <include refid="taskJoins"/>
+    WHERE t.id = #{id}
+  </select>
+
+  <select id="selectSessionContext" resultType="com.campus.modules.attendance.model.AttendanceTaskRow">
+    SELECT tc.id AS teaching_class_id,
+           tc.class_code,
+           s.id AS semester_id,
+           s.name AS semester_name,
+           s.enabled AS semester_enabled,
+           c.id AS course_id,
+           c.course_code,
+           c.name AS course_name,
+           c.enabled AS course_enabled,
+           tc.teacher_id,
+           ta.display_name AS teacher_name,
+           cs.id AS class_session_id,
+           cs.biz_date AS session_date,
+           cs.start_minute,
+           cs.end_minute,
+           cs.status AS session_status
+    FROM acad_class_session cs
+    JOIN acad_teaching_class tc ON tc.id = cs.teaching_class_id
+    JOIN acad_semester s ON s.id = tc.semester_id
+    JOIN acad_course c ON c.id = tc.course_id
+    LEFT JOIN sys_account ta ON ta.id = tc.teacher_id
+    WHERE cs.id = #{classSessionId}
+  </select>
+
+  <select id="selectPublishableSessions" resultType="com.campus.modules.attendance.dto.AttendancePublishSession">
+    SELECT cs.id AS class_session_id, tc.id AS teaching_class_id, tc.class_code,
+           c.name AS course_name, cs.biz_date AS session_date, cs.start_minute, cs.end_minute
+    FROM acad_class_session cs
+    JOIN acad_teaching_class tc ON tc.id = cs.teaching_class_id
+    JOIN acad_semester s ON s.id = tc.semester_id
+    JOIN acad_course c ON c.id = tc.course_id
+    WHERE cs.status = 'ACTIVE' AND s.enabled = TRUE AND c.enabled = TRUE
+      AND cs.biz_date BETWEEN #{dateFrom} AND #{dateTo}
+      AND (cs.biz_date &gt; #{today} OR cs.end_minute &gt; #{currentMinute})
+      AND NOT EXISTS (SELECT 1 FROM att_task t WHERE t.class_session_id = cs.id)
+      <if test="ownerTeacherId != null">
+        AND tc.teacher_id = #{ownerTeacherId}
+      </if>
+    ORDER BY cs.biz_date, cs.start_minute, tc.class_code, cs.id
+  </select>
+
+  <select id="countTeachingClass" resultType="long">
+    SELECT COUNT(*) FROM acad_teaching_class WHERE id = #{teachingClassId}
+  </select>
+
+  <select id="countBySessionId" resultType="long">
+    SELECT COUNT(*) FROM att_task WHERE class_session_id = #{classSessionId}
+  </select>
+
+  <select id="selectPage" resultType="com.campus.modules.attendance.model.AttendanceTaskRow">
+    SELECT <include refid="taskColumns"/>
+    <include refid="taskJoins"/>
+    <include refid="taskFilters"/>
+    ORDER BY cs.biz_date DESC, cs.start_minute ASC, t.created_at DESC, t.id ASC
+    LIMIT #{limit} OFFSET #{offset}
+  </select>
+
+  <select id="countPage" resultType="long">
+    SELECT COUNT(*)
+    <include refid="taskJoins"/>
+    <include refid="taskFilters"/>
+  </select>
+
+  <select id="selectRosterStudentIds" resultType="string">
+    SELECT student_id
+    FROM acad_enrollment
+    WHERE teaching_class_id = #{teachingClassId}
+    ORDER BY student_id
+  </select>
+
+  <select id="selectStudentTask" resultType="com.campus.modules.attendance.model.AttendanceTaskRow">
+    SELECT <include refid="taskColumns"/>,
+           r.status AS my_status,
+           r.checked_at AS my_checked_at
+    FROM att_record r
+    JOIN att_task t ON t.id = r.task_id
+    JOIN acad_class_session cs ON cs.id = t.class_session_id
+    JOIN acad_teaching_class tc ON tc.id = cs.teaching_class_id
+    JOIN acad_semester s ON s.id = tc.semester_id
+    JOIN acad_course c ON c.id = tc.course_id
+    LEFT JOIN sys_account ta ON ta.id = tc.teacher_id
+    WHERE r.student_id = #{studentId}
+      AND t.id = #{taskId}
+  </select>
+
+  <select id="selectStudentTasks" resultType="com.campus.modules.attendance.model.AttendanceTaskRow">
+    SELECT <include refid="taskColumns"/>,
+           r.status AS my_status,
+           r.checked_at AS my_checked_at
+    FROM att_record r
+    JOIN att_task t ON t.id = r.task_id
+    JOIN acad_class_session cs ON cs.id = t.class_session_id
+    JOIN acad_teaching_class tc ON tc.id = cs.teaching_class_id
+    JOIN acad_semester s ON s.id = tc.semester_id
+    JOIN acad_course c ON c.id = tc.course_id
+    LEFT JOIN sys_account ta ON ta.id = tc.teacher_id
+    <where>
+      r.student_id = #{studentId}
+      <if test="semesterId != null and semesterId != ''">
+        AND s.id = #{semesterId}
+      </if>
+      <if test="courseId != null and courseId != ''">
+        AND c.id = #{courseId}
+      </if>
+      <if test="dateFrom != null">
+        AND cs.biz_date &gt;= #{dateFrom}
+      </if>
+      <if test="dateTo != null">
+        AND cs.biz_date &lt;= #{dateTo}
+      </if>
+      <if test="taskStatus != null and taskStatus != ''">
+        <choose>
+          <when test="taskStatus == 'NOT_STARTED'">
+            AND t.status = 'NOT_STARTED' AND t.opens_at &gt; #{now}
+          </when>
+          <when test="taskStatus == 'OPEN'">
+            AND t.status = 'NOT_STARTED' AND t.opens_at &lt;= #{now} AND t.closes_at &gt; #{now}
+          </when>
+          <when test="taskStatus == 'CLOSED'">
+            AND (t.status = 'CLOSED' OR (t.status = 'NOT_STARTED' AND t.closes_at &lt;= #{now}))
+          </when>
+          <when test="taskStatus == 'CANCELLED'">
+            AND t.status = 'CANCELLED'
+          </when>
+          <otherwise>
+            AND 1 = 0
+          </otherwise>
+        </choose>
+      </if>
+    </where>
+    ORDER BY cs.biz_date DESC, cs.start_minute DESC, t.id ASC
+    LIMIT #{limit} OFFSET #{offset}
+  </select>
+
+  <select id="countStudentTasks" resultType="long">
+    SELECT COUNT(*)
+    FROM att_record r
+    JOIN att_task t ON t.id = r.task_id
+    JOIN acad_class_session cs ON cs.id = t.class_session_id
+    JOIN acad_teaching_class tc ON tc.id = cs.teaching_class_id
+    JOIN acad_semester s ON s.id = tc.semester_id
+    JOIN acad_course c ON c.id = tc.course_id
+    <where>
+      r.student_id = #{studentId}
+      <if test="semesterId != null and semesterId != ''">
+        AND s.id = #{semesterId}
+      </if>
+      <if test="courseId != null and courseId != ''">
+        AND c.id = #{courseId}
+      </if>
+      <if test="dateFrom != null">
+        AND cs.biz_date &gt;= #{dateFrom}
+      </if>
+      <if test="dateTo != null">
+        AND cs.biz_date &lt;= #{dateTo}
+      </if>
+      <if test="taskStatus != null and taskStatus != ''">
+        <choose>
+          <when test="taskStatus == 'NOT_STARTED'">
+            AND t.status = 'NOT_STARTED' AND t.opens_at &gt; #{now}
+          </when>
+          <when test="taskStatus == 'OPEN'">
+            AND t.status = 'NOT_STARTED' AND t.opens_at &lt;= #{now} AND t.closes_at &gt; #{now}
+          </when>
+          <when test="taskStatus == 'CLOSED'">
+            AND (t.status = 'CLOSED' OR (t.status = 'NOT_STARTED' AND t.closes_at &lt;= #{now}))
+          </when>
+          <when test="taskStatus == 'CANCELLED'">
+            AND t.status = 'CANCELLED'
+          </when>
+          <otherwise>
+            AND 1 = 0
+          </otherwise>
+        </choose>
+      </if>
+    </where>
+  </select>
+
+  <update id="updateToClosed">
+    UPDATE att_task
+    SET status = 'CLOSED',
+        updated_by = #{updatedBy},
+        updated_at = CURRENT_TIMESTAMP(3)
+    WHERE id = #{id}
+      AND status IN ('NOT_STARTED', 'OPEN')
+  </update>
+
+  <update id="updateToCancelled">
+    UPDATE att_task
+    SET status = 'CANCELLED',
+        cancel_reason = #{reason},
+        updated_by = #{updatedBy},
+        updated_at = CURRENT_TIMESTAMP(3)
+    WHERE id = #{id}
+      AND status = 'NOT_STARTED'
+  </update>
+
+</mapper>

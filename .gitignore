@@ -1,0 +1,16 @@
+.DS_Store
+.idea/
+.vscode/
+*.iml
+*.log
+.env
+.env.*
+!.env.example
+**/application-local.*
+**/http-client.private.env.json
+**/node_modules/
+**/target/
+**/dist/
+**/dist-tomcat/
+*.jar
+*.war

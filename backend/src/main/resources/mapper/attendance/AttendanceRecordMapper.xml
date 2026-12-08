@@ -1,0 +1,179 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.modules.attendance.mapper.AttendanceRecordMapper">
+
+  <sql id="recordColumns">
+    r.id,
+    r.task_id,
+    r.student_id,
+    a.account_no AS student_no,
+    a.display_name AS student_name,
+    r.status,
+    r.checked_at,
+    r.source,
+    r.correction_reason AS remark,
+    cs.biz_date AS task_date,
+    cs.start_minute,
+    cs.end_minute,
+    tc.id AS teaching_class_id,
+    tc.class_code,
+    c.name AS course_name,
+    t.status AS task_status,
+    tc.teacher_id
+  </sql>
+
+  <sql id="recordJoins">
+    FROM att_record r
+    JOIN att_task t ON t.id = r.task_id
+    JOIN acad_class_session cs ON cs.id = t.class_session_id
+    JOIN acad_teaching_class tc ON tc.id = cs.teaching_class_id
+    JOIN acad_course c ON c.id = tc.course_id
+    JOIN sys_account a ON a.id = r.student_id
+  </sql>
+
+  <sql id="recordFilters">
+    <where>
+      <if test="taskId != null and taskId != ''">
+        AND r.task_id = #{taskId}
+      </if>
+      <if test="teachingClassId != null and teachingClassId != ''">
+        AND tc.id = #{teachingClassId}
+      </if>
+      <if test="studentNo != null and studentNo != ''">
+        AND a.account_no LIKE CONCAT('%', #{studentNo}, '%')
+      </if>
+      <if test="studentName != null and studentName != ''">
+        AND a.display_name LIKE CONCAT('%', #{studentName}, '%')
+      </if>
+      <if test="status != null and status != ''">
+        AND r.status = #{status}
+      </if>
+      <if test="dateFrom != null">
+        AND cs.biz_date &gt;= #{dateFrom}
+      </if>
+      <if test="dateTo != null">
+        AND cs.biz_date &lt;= #{dateTo}
+      </if>
+      <if test="ownerTeacherId != null and ownerTeacherId != ''">
+        AND tc.teacher_id = #{ownerTeacherId}
+      </if>
+    </where>
+  </sql>
+
+  <insert id="insertBatch">
+    INSERT INTO att_record (
+      id, task_id, student_id, leave_id, status, checked_at, source,
+      correction_reason, created_by, updated_by
+    ) VALUES
+    <foreach collection="records" item="rec" separator=",">
+      (#{rec.id}, #{rec.taskId}, #{rec.studentId}, #{rec.leaveId}, #{rec.status},
+       #{rec.checkedAt}, #{rec.source}, #{rec.correctionReason}, #{rec.createdBy}, #{rec.updatedBy})
+    </foreach>
+  </insert>
+
+  <select id="selectById" resultType="com.campus.modules.attendance.model.AttendanceRecord">
+    SELECT id, task_id, student_id, leave_id, status, checked_at, source, correction_reason,
+           created_by, created_at, updated_by, updated_at
+    FROM att_record
+    WHERE id = #{id}
+  </select>
+
+  <select id="selectByTaskAndStudent" resultType="com.campus.modules.attendance.model.AttendanceRecord">
+    SELECT id, task_id, student_id, leave_id, status, checked_at, source, correction_reason,
+           created_by, created_at, updated_by, updated_at
+    FROM att_record
+    WHERE task_id = #{taskId}
+      AND student_id = #{studentId}
+  </select>
+
+  <select id="selectByTaskAndStudentForUpdate" resultType="com.campus.modules.attendance.model.AttendanceRecord">
+    SELECT id, task_id, student_id, leave_id, status, checked_at, source, correction_reason,
+           created_by, created_at, updated_by, updated_at
+    FROM att_record
+    WHERE task_id = #{taskId}
+      AND student_id = #{studentId}
+    FOR UPDATE
+  </select>
+
+  <select id="selectByTaskId" resultType="com.campus.modules.attendance.model.AttendanceRecord">
+    SELECT id, task_id, student_id, leave_id, status, checked_at, source, correction_reason,
+           created_by, created_at, updated_by, updated_at
+    FROM att_record
+    WHERE task_id = #{taskId}
+    ORDER BY id
+  </select>
+
+  <select id="countChecked" resultType="long">
+    SELECT COUNT(*) FROM att_record
+    WHERE task_id = #{taskId}
+      AND checked_at IS NOT NULL
+  </select>
+
+  <update id="updateCheckIn">
+    UPDATE att_record
+    SET status = #{status},
+        checked_at = #{checkedAt},
+        source = 'STUDENT',
+        updated_by = #{updatedBy},
+        updated_at = CURRENT_TIMESTAMP(3)
+    WHERE id = #{id}
+      AND checked_at IS NULL
+      AND status = 'ABSENT'
+  </update>
+
+  <update id="updateByCorrection">
+    UPDATE att_record
+    SET status = #{status},
+        checked_at = #{checkedAt},
+        leave_id = #{leaveId},
+        source = #{source},
+        correction_reason = #{correctionReason},
+        updated_by = #{updatedBy},
+        updated_at = CURRENT_TIMESTAMP(3)
+    WHERE id = #{id}
+  </update>
+
+  <update id="updateToLeave">
+    UPDATE att_record
+    SET status = 'LEAVE',
+        leave_id = #{leaveId},
+        checked_at = NULL,
+        updated_by = #{updatedBy},
+        updated_at = CURRENT_TIMESTAMP(3)
+    WHERE id = #{id}
+      AND status = 'ABSENT'
+  </update>
+
+  <select id="selectStatistics" resultType="com.campus.modules.attendance.model.AttendanceStatisticsRow">
+    SELECT COUNT(*) AS total_students,
+           COALESCE(SUM(CASE WHEN status = 'PRESENT' THEN 1 ELSE 0 END), 0) AS present_count,
+           COALESCE(SUM(CASE WHEN status = 'LATE' THEN 1 ELSE 0 END), 0) AS late_count,
+           COALESCE(SUM(CASE WHEN status = 'ABSENT' THEN 1 ELSE 0 END), 0) AS absent_count,
+           COALESCE(SUM(CASE WHEN status = 'LEAVE' THEN 1 ELSE 0 END), 0) AS leave_count
+    FROM att_record
+    WHERE task_id = #{taskId}
+  </select>
+
+  <select id="selectViewById" resultType="com.campus.modules.attendance.model.AttendanceRecordRow">
+    SELECT <include refid="recordColumns"/>
+    <include refid="recordJoins"/>
+    WHERE r.task_id = #{taskId}
+      AND r.student_id = #{studentId}
+  </select>
+
+  <select id="selectPage" resultType="com.campus.modules.attendance.model.AttendanceRecordRow">
+    SELECT <include refid="recordColumns"/>
+    <include refid="recordJoins"/>
+    <include refid="recordFilters"/>
+    ORDER BY cs.biz_date DESC, cs.start_minute ASC, a.account_no ASC, r.id ASC
+    LIMIT #{limit} OFFSET #{offset}
+  </select>
+
+  <select id="countPage" resultType="long">
+    SELECT COUNT(*)
+    <include refid="recordJoins"/>
+    <include refid="recordFilters"/>
+  </select>
+
+</mapper>

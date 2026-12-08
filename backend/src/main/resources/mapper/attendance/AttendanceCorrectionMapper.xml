@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.modules.attendance.mapper.AttendanceCorrectionMapper">
+
+  <insert id="insert">
+    INSERT INTO att_correction (
+      id, record_id, task_id, student_id, old_status, new_status,
+      old_checked_at, new_checked_at, reason, operator_id, created_by, updated_by
+    ) VALUES (
+      #{id}, #{recordId}, #{taskId}, #{studentId}, #{oldStatus}, #{newStatus},
+      #{oldCheckedAt}, #{newCheckedAt}, #{reason}, #{operatorId}, #{createdBy}, #{createdBy}
+    )
+  </insert>
+
+  <select id="selectByTaskAndStudent"
+          resultType="com.campus.modules.attendance.model.AttendanceCorrectionRow">
+    SELECT cor.id,
+           cor.record_id,
+           cor.old_status,
+           cor.new_status,
+           cor.old_checked_at,
+           cor.new_checked_at,
+           cor.reason,
+           cor.operator_id,
+           op.display_name AS operator_name,
+           cor.created_at
+    FROM att_correction cor
+    LEFT JOIN sys_account op ON op.id = cor.operator_id
+    WHERE cor.task_id = #{taskId}
+      AND cor.student_id = #{studentId}
+    ORDER BY cor.created_at ASC, cor.id ASC
+  </select>
+
+</mapper>

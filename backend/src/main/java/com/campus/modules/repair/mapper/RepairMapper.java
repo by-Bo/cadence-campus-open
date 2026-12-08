@@ -1,0 +1,30 @@
+package com.campus.modules.repair.mapper;
+import com.campus.modules.repair.model.RepairModels.*;
+import java.time.LocalDateTime;
+import java.util.List;
+import org.apache.ibatis.annotations.*;
+@Mapper
+public interface RepairMapper {
+ String COL="o.id,o.reporter_id,o.space_id,o.technician_id,o.category_code,o.description,o.status,o.version,o.accepted_at,o.completed_at,o.created_at,s.building_code,s.space_code,s.name AS space_name";
+ String FROM=" FROM repair_order o JOIN space_node s ON s.id=o.space_id ";
+ String FILTER="<where><if test='reporter != null'>AND o.reporter_id=#{reporter}</if><if test='tech != null'>AND o.technician_id=#{tech}</if><if test='status != null and status != &quot;&quot;'>AND o.status=#{status}</if><if test='buildings != null'>AND s.building_code IN <foreach collection='buildings' item='b' open='(' separator=',' close=')'>#{b}</foreach></if></where>";
+ @Select("SELECT id,space_code,building_code,name,enabled FROM space_node WHERE id=#{id} OR space_code=#{id} LIMIT 1") Place place(String id);
+ @Select("SELECT "+COL+FROM+"WHERE o.id=#{id}") Order find(String id);
+ @Select("SELECT "+COL+FROM+"WHERE o.id=#{id} FOR UPDATE") Order lock(String id);
+ @Insert("INSERT INTO repair_order(id,reporter_id,space_id,category_code,description,status,version,created_by,updated_by) VALUES(#{id},#{reporterId},#{spaceId},#{categoryCode},#{description},'SUBMITTED',0,#{reporterId},#{reporterId})") int insert(Order row);
+ @Update("UPDATE repair_order SET technician_id=#{tech},status=#{next},version=version+1,accepted_at=#{accepted},completed_at=#{completed},updated_by=#{actor},updated_at=CURRENT_TIMESTAMP(3) WHERE id=#{id} AND version=#{version}") int update(@Param("id")String id,@Param("version")int version,@Param("tech")String tech,@Param("next")String next,@Param("accepted")LocalDateTime accepted,@Param("completed")LocalDateTime completed,@Param("actor")String actor);
+ @Insert("INSERT INTO repair_action(id,order_id,actor_id,action_code,from_status,to_status,detail,created_by,updated_by) VALUES(#{id},#{order},#{actor},#{action},#{from},#{to},#{detail},#{actor},#{actor})") int action(@Param("id")String id,@Param("order")String order,@Param("actor")String actor,@Param("action")String action,@Param("from")String from,@Param("to")String to,@Param("detail")String detail);
+ @Select("SELECT id,actor_id,action_code,from_status,to_status,detail,created_at FROM repair_action WHERE order_id=#{id} ORDER BY created_at,id") List<Action> actions(String id);
+ @Select("<script>SELECT "+COL+FROM+FILTER+" ORDER BY o.created_at DESC,o.id LIMIT #{limit} OFFSET #{offset}</script>") List<Order> page(@Param("reporter")String reporter,@Param("tech")String tech,@Param("status")String status,@Param("buildings")List<String> buildings,@Param("offset")long offset,@Param("limit")int limit);
+ @Select("<script>SELECT COUNT(*) "+FROM+FILTER+"</script>") long count(@Param("reporter")String reporter,@Param("tech")String tech,@Param("status")String status,@Param("buildings")List<String> buildings);
+ @Select("SELECT id FROM repair_order WHERE status='FINISHED' AND completed_at IS NOT NULL AND completed_at <= #{cutoff} ORDER BY completed_at,id LIMIT 100") List<String> due(LocalDateTime cutoff);
+ @Select("SELECT COUNT(*) FROM sys_account a JOIN sys_role_grant g ON a.id=g.account_id JOIN sys_role r ON g.role_id=r.id WHERE a.id=#{id} AND a.enabled=TRUE AND r.enabled=TRUE AND r.role_code='technician' AND ((g.scope_type='ALL' AND g.scope_id='*') OR (g.scope_type='BUILDING' AND g.scope_id=#{building}))") int validTechnician(@Param("id")String id,@Param("building")String building);
+ @Select("<script>SELECT DISTINCT a.id,a.display_name,g.scope_id AS building_code FROM sys_account a JOIN sys_role_grant g ON g.account_id=a.id JOIN sys_role r ON g.role_id=r.id WHERE a.enabled=TRUE AND r.enabled=TRUE AND r.role_code='technician' <if test='buildings!=null'>AND ((g.scope_type='ALL' AND g.scope_id='*') OR (g.scope_type='BUILDING' AND g.scope_id IN <foreach collection='buildings' item='b' open='(' separator=',' close=')'>#{b}</foreach>))</if> ORDER BY a.id</script>") List<Technician> technicians(@Param("buildings")List<String> buildings);
+ @Select("SELECT r.id,r.space_id,r.technician_id,r.category_code,r.enabled,s.building_code,s.space_code FROM repair_dispatch_rule r JOIN space_node s ON s.id=r.space_id WHERE r.space_id=#{space} AND r.category_code=#{category} AND r.enabled=TRUE ORDER BY r.id") List<Rule> matches(@Param("space")String space,@Param("category")String category);
+ @Select("<script>SELECT r.id,r.space_id,r.technician_id,r.category_code,r.enabled,s.building_code,s.space_code FROM repair_dispatch_rule r JOIN space_node s ON s.id=r.space_id <where><if test='buildings!=null'> s.building_code IN <foreach collection='buildings' item='b' open='(' separator=',' close=')'>#{b}</foreach></if></where> ORDER BY r.id</script>") List<Rule> rules(@Param("buildings")List<String> buildings);
+ @Select("SELECT id FROM space_node WHERE id=#{id} FOR UPDATE") String lockSpace(String id);
+ @Select("SELECT id FROM repair_dispatch_rule WHERE space_id=#{space} AND category_code=#{category} ORDER BY id LIMIT 1") String ruleId(@Param("space")String space,@Param("category")String category);
+ @Insert("INSERT INTO repair_dispatch_rule(id,space_id,technician_id,category_code,enabled,created_by,updated_by) VALUES(#{r.id},#{r.spaceId},#{r.technicianId},#{r.categoryCode},#{r.enabled},#{actor},#{actor})") int createRule(@Param("r")Rule row,@Param("actor")String actor);
+ @Update("UPDATE repair_dispatch_rule SET technician_id=#{r.technicianId},enabled=#{r.enabled},updated_by=#{actor},updated_at=CURRENT_TIMESTAMP(3) WHERE id=#{r.id}") int updateRule(@Param("r")Rule row,@Param("actor")String actor);
+ @Select("<script>SELECT "+COL+FROM+" WHERE o.created_at &gt;= #{from} AND o.created_at &lt; #{until} <if test='buildings!=null'>AND s.building_code IN <foreach collection='buildings' item='b' open='(' separator=',' close=')'>#{b}</foreach></if> ORDER BY o.created_at,id</script>") List<Order> facts(@Param("from")LocalDateTime from,@Param("until")LocalDateTime until,@Param("buildings")List<String> buildings);
+}

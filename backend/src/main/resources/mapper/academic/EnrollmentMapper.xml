@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.modules.academic.mapper.EnrollmentMapper">
+
+  <sql id="studentColumns">
+    e.id AS enrollment_id,
+    e.student_id,
+    a.account_no AS student_no,
+    a.display_name AS student_name,
+    e.created_at AS joined_at
+  </sql>
+
+  <sql id="studentFilters">
+    <where>
+      e.teaching_class_id = #{teachingClassId}
+      <if test="keyword != null and keyword != ''">
+        AND (a.account_no LIKE CONCAT('%', #{keyword}, '%')
+             OR a.display_name LIKE CONCAT('%', #{keyword}, '%')
+             OR e.student_id LIKE CONCAT('%', #{keyword}, '%'))
+      </if>
+    </where>
+  </sql>
+
+  <select id="selectStudents" resultType="com.campus.modules.academic.model.EnrollmentStudent">
+    SELECT <include refid="studentColumns"/>
+    FROM acad_enrollment e
+    LEFT JOIN sys_account a ON a.id = e.student_id
+    <include refid="studentFilters"/>
+    ORDER BY a.account_no ASC, e.student_id ASC
+    LIMIT #{limit} OFFSET #{offset}
+  </select>
+
+  <select id="countStudents" resultType="long">
+    SELECT COUNT(*)
+    FROM acad_enrollment e
+    LEFT JOIN sys_account a ON a.id = e.student_id
+    <include refid="studentFilters"/>
+  </select>
+
+  <select id="countByClass" resultType="long">
+    SELECT COUNT(*)
+    FROM acad_enrollment
+    WHERE teaching_class_id = #{teachingClassId}
+  </select>
+
+  <select id="countByStudent" resultType="long">
+    SELECT COUNT(*)
+    FROM acad_enrollment
+    WHERE teaching_class_id = #{teachingClassId}
+      AND student_id = #{studentId}
+  </select>
+
+  <insert id="insert">
+    INSERT INTO acad_enrollment (id, teaching_class_id, student_id, created_by, updated_by)
+    VALUES (#{id}, #{teachingClassId}, #{studentId}, #{createdBy}, #{createdBy})
+  </insert>
+
+  <delete id="deleteByStudent">
+    DELETE FROM acad_enrollment
+    WHERE teaching_class_id = #{teachingClassId}
+      AND student_id = #{studentId}
+  </delete>
+
+  <select id="selectEnabledAccountIds" resultType="string">
+    SELECT id
+    FROM sys_account
+    WHERE enabled = TRUE
+      AND id IN
+      <foreach collection="ids" item="id" open="(" separator="," close=")">
+        #{id}
+      </foreach>
+  </select>
+
+  <select id="selectEnrolledStudentIds" resultType="string">
+    SELECT student_id
+    FROM acad_enrollment
+    WHERE teaching_class_id = #{teachingClassId}
+      AND student_id IN
+      <foreach collection="ids" item="id" open="(" separator="," close=")">
+        #{id}
+      </foreach>
+  </select>
+
+  <select id="selectStudentIdsOfClass" resultType="string">
+    SELECT student_id
+    FROM acad_enrollment
+    WHERE teaching_class_id = #{teachingClassId}
+    ORDER BY student_id ASC
+  </select>
+
+</mapper>

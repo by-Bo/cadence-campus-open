@@ -1,0 +1,20 @@
+spring:
+  application:
+    name: campus-backend
+  profiles:
+    default: dev
+  jackson:
+    time-zone: Asia/Shanghai
+  sql:
+    init:
+      mode: never
+      schema-locations: classpath:sql/schema.sql
+      data-locations: classpath:sql/data.sql
+mybatis:
+  mapper-locations: classpath*:mapper/**/*Mapper.xml
+
+campus:
+  ai:
+    api-key: ${DEEPSEEK_API_KEY:}
+    api-base: ${DEEPSEEK_API_BASE:https://api.deepseek.com}
+    model: ${DEEPSEEK_MODEL:deepseek-flash}

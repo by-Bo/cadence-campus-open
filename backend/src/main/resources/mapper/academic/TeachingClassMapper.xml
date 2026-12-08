@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.modules.academic.mapper.TeachingClassMapper">
+
+  <sql id="columns">
+    tc.id, tc.class_code, tc.semester_id, tc.course_id, tc.teacher_id, tc.capacity,
+    tc.created_by, tc.created_at, tc.updated_by, tc.updated_at
+  </sql>
+
+  <sql id="summaryColumns">
+    tc.id,
+    tc.class_code,
+    tc.semester_id,
+    s.name AS semester_name,
+    s.enabled AS semester_enabled,
+    tc.course_id,
+    c.course_code,
+    c.name AS course_name,
+    c.enabled AS course_enabled,
+    tc.teacher_id,
+    a.display_name AS teacher_name,
+    tc.capacity,
+    (SELECT COUNT(*) FROM acad_enrollment e WHERE e.teaching_class_id = tc.id) AS student_count,
+    tc.created_at,
+    tc.updated_at
+  </sql>
+
+  <sql id="summaryJoins">
+    FROM acad_teaching_class tc
+    JOIN acad_semester s ON s.id = tc.semester_id
+    JOIN acad_course c ON c.id = tc.course_id
+    LEFT JOIN sys_account a ON a.id = tc.teacher_id
+  </sql>
+
+  <sql id="summaryFilters">
+    <where>
+      <if test="semesterId != null and semesterId != ''">
+        AND tc.semester_id = #{semesterId}
+      </if>
+      <if test="courseId != null and courseId != ''">
+        AND tc.course_id = #{courseId}
+      </if>
+      <if test="keyword != null and keyword != ''">
+        AND (tc.class_code LIKE CONCAT('%', #{keyword}, '%')
+             OR c.name LIKE CONCAT('%', #{keyword}, '%')
+             OR c.course_code LIKE CONCAT('%', #{keyword}, '%'))
+      </if>
+    </where>
+  </sql>
+
+  <select id="selectPage" resultType="com.campus.modules.academic.model.TeachingClassSummary">
+    SELECT <include refid="summaryColumns"/>
+    <include refid="summaryJoins"/>
+    <include refid="summaryFilters"/>
+    ORDER BY s.start_date DESC, tc.class_code ASC, tc.id ASC
+    LIMIT #{limit} OFFSET #{offset}
+  </select>
+
+  <select id="countPage" resultType="long">
+    SELECT COUNT(*)
+    FROM acad_teaching_class tc
+    JOIN acad_semester s ON s.id = tc.semester_id
+    JOIN acad_course c ON c.id = tc.course_id
+    <include refid="summaryFilters"/>
+  </select>
+
+  <select id="selectSummaryById" resultType="com.campus.modules.academic.model.TeachingClassSummary">
+    SELECT <include refid="summaryColumns"/>
+    <include refid="summaryJoins"/>
+    WHERE tc.id = #{id}
+  </select>
+
+  <select id="selectById" resultType="com.campus.modules.academic.model.TeachingClass">
+    SELECT <include refid="columns"/>
+    FROM acad_teaching_class tc
+    WHERE tc.id = #{id}
+  </select>
+
+  <select id="selectSummaryBySemesterAndCode" resultType="com.campus.modules.academic.model.TeachingClassSummary">
+    SELECT <include refid="summaryColumns"/>
+    <include refid="summaryJoins"/>
+    WHERE tc.semester_id = #{semesterId}
+      AND tc.class_code = #{classCode}
+  </select>
+
+  <select id="selectByTeacherAndSemester" resultType="com.campus.modules.academic.model.TeachingClassSummary">
+    SELECT <include refid="summaryColumns"/>
+    <include refid="summaryJoins"/>
+    WHERE tc.teacher_id = #{teacherId}
+      AND tc.semester_id = #{semesterId}
+    ORDER BY tc.class_code ASC, tc.id ASC
+  </select>
+
+  <select id="selectForUpdate" resultType="com.campus.modules.academic.model.TeachingClass">
+    SELECT <include refid="columns"/>
+    FROM acad_teaching_class tc
+    WHERE tc.id = #{id}
+    FOR UPDATE
+  </select>
+
+  <select id="countByCode" resultType="long">
+    SELECT COUNT(*)
+    FROM acad_teaching_class
+    WHERE semester_id = #{semesterId}
+      AND class_code = #{classCode}
+    <if test="excludeId != null and excludeId != ''">
+      AND id &lt;&gt; #{excludeId}
+    </if>
+  </select>
+
+  <insert id="insert">
+    INSERT INTO acad_teaching_class (
+      id, semester_id, course_id, teacher_id, class_code, capacity, created_by, updated_by
+    ) VALUES (
+      #{id}, #{semesterId}, #{courseId}, #{teacherId}, #{classCode}, #{capacity},
+      #{createdBy}, #{updatedBy}
+    )
+  </insert>
+
+  <update id="update">
+    UPDATE acad_teaching_class
+    SET teacher_id = #{teacherId},
+        capacity = #{capacity},
+        updated_by = #{updatedBy},
+        updated_at = CURRENT_TIMESTAMP(3)
+    WHERE id = #{id}
+  </update>
+
+  <select id="countEnabledAccount" resultType="long">
+    SELECT COUNT(*)
+    FROM sys_account
+    WHERE id = #{id}
+      AND enabled = TRUE
+  </select>
+
+</mapper>

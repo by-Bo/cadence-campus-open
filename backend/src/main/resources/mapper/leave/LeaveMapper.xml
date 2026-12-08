@@ -1,0 +1,217 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.modules.leave.mapper.LeaveMapper">
+
+  <sql id="requestColumns">
+    lr.id, lr.student_id, lr.approver_id, lr.starts_at, lr.ends_at, lr.reason, lr.status, lr.version,
+    lr.created_at, lr.updated_at,
+    sa.display_name AS student_name,
+    ap.display_name AS approver_name,
+    (SELECT o.org_name FROM sys_class_member cm JOIN sys_org_node o ON o.id = cm.org_id
+      WHERE cm.account_id = lr.student_id AND cm.member_role = 'student'
+      ORDER BY o.org_code LIMIT 1) AS class_name,
+    (SELECT COUNT(1) FROM sys_attachment at
+      WHERE at.biz_id = lr.id AND at.biz_type = 'LEAVE' AND at.status = 'ACTIVE') AS attachment_count
+  </sql>
+
+  <insert id="insertRequest">
+    INSERT INTO leave_request (id, student_id, approver_id, starts_at, ends_at, reason, status, version,
+                               created_by, created_at, updated_by, updated_at, is_demo)
+    VALUES (#{r.id}, #{r.studentId}, #{r.approverId}, #{r.startsAt}, #{r.endsAt}, #{r.reason},
+            #{r.status}, 0, #{actor}, CURRENT_TIMESTAMP(3), #{actor}, CURRENT_TIMESTAMP(3), FALSE)
+  </insert>
+
+  <select id="selectById" resultType="com.campus.modules.leave.model.LeaveRequestRow">
+    SELECT <include refid="requestColumns"/>
+    FROM leave_request lr
+    LEFT JOIN sys_account sa ON sa.id = lr.student_id
+    LEFT JOIN sys_account ap ON ap.id = lr.approver_id
+    WHERE lr.id = #{id}
+  </select>
+
+  <select id="selectOwnPage" resultType="com.campus.modules.leave.model.LeaveRequestRow">
+    SELECT <include refid="requestColumns"/>
+    FROM leave_request lr
+    LEFT JOIN sys_account sa ON sa.id = lr.student_id
+    LEFT JOIN sys_account ap ON ap.id = lr.approver_id
+    WHERE lr.student_id = #{studentId}
+    <if test="status != null and status != ''">AND lr.status = #{status}</if>
+    ORDER BY lr.created_at DESC, lr.id DESC
+    LIMIT #{limit} OFFSET #{offset}
+  </select>
+
+  <select id="countOwn" resultType="long">
+    SELECT COUNT(1) FROM leave_request lr
+    WHERE lr.student_id = #{studentId}
+    <if test="status != null and status != ''">AND lr.status = #{status}</if>
+  </select>
+
+  <sql id="adminFilters">
+    <if test="classIds != null">
+      AND EXISTS (SELECT 1 FROM sys_class_member cm
+                  WHERE cm.account_id = lr.student_id AND cm.member_role = 'student'
+                    AND cm.org_id IN
+                    <foreach collection="classIds" item="classId" open="(" separator="," close=")">#{classId}</foreach>)
+    </if>
+    <if test="studentId != null and studentId != ''">AND lr.student_id = #{studentId}</if>
+    <if test="status != null and status != ''">AND lr.status = #{status}</if>
+    <if test="from != null">AND lr.ends_at &gt; #{from}</if>
+    <if test="through != null">AND lr.starts_at &lt; #{through}</if>
+    <if test="keyword != null and keyword != ''">
+      AND (sa.display_name LIKE CONCAT('%', #{keyword}, '%') OR lr.reason LIKE CONCAT('%', #{keyword}, '%'))
+    </if>
+  </sql>
+
+  <select id="selectAdminPage" resultType="com.campus.modules.leave.model.LeaveRequestRow">
+    SELECT <include refid="requestColumns"/>
+    FROM leave_request lr
+    LEFT JOIN sys_account sa ON sa.id = lr.student_id
+    LEFT JOIN sys_account ap ON ap.id = lr.approver_id
+    WHERE 1 = 1
+    <include refid="adminFilters"/>
+    ORDER BY lr.created_at DESC, lr.id DESC
+    LIMIT #{limit} OFFSET #{offset}
+  </select>
+
+  <select id="countAdmin" resultType="long">
+    SELECT COUNT(1)
+    FROM leave_request lr
+    LEFT JOIN sys_account sa ON sa.id = lr.student_id
+    WHERE 1 = 1
+    <include refid="adminFilters"/>
+  </select>
+
+  <update id="updateStatusCas">
+    UPDATE leave_request
+    SET status = #{toStatus}, version = version + 1, updated_by = #{actorId}, updated_at = CURRENT_TIMESTAMP(3)
+    WHERE id = #{id} AND status = #{fromStatus} AND version = #{version}
+  </update>
+
+  <update id="assignApproverIfAbsent">
+    UPDATE leave_request SET approver_id = #{approverId}, updated_by = #{approverId}, updated_at = CURRENT_TIMESTAMP(3)
+    WHERE id = #{id} AND approver_id IS NULL
+  </update>
+
+  <insert id="insertAction">
+    INSERT INTO leave_action (id, leave_id, actor_id, action_code, from_status, to_status, reason,
+                              created_by, created_at, updated_by, updated_at, is_demo)
+    VALUES (#{id}, #{leaveId}, #{actorId}, #{actionCode}, #{fromStatus}, #{toStatus}, #{reason},
+            #{actorId}, CURRENT_TIMESTAMP(3), #{actorId}, CURRENT_TIMESTAMP(3), FALSE)
+  </insert>
+
+  <select id="selectActions" resultType="com.campus.modules.leave.model.LeaveActionRow">
+    SELECT la.id, la.leave_id, la.actor_id, la.action_code, la.from_status, la.to_status, la.reason,
+           la.created_at, sa.display_name AS actor_name
+    FROM leave_action la
+    LEFT JOIN sys_account sa ON sa.id = la.actor_id
+    WHERE la.leave_id = #{leaveId}
+    ORDER BY la.created_at ASC, la.id ASC
+  </select>
+
+  <select id="selectOverlapping" resultType="com.campus.modules.leave.model.LeaveRequestRow">
+    SELECT lr.id, lr.student_id, lr.starts_at, lr.ends_at, lr.status, lr.version
+    FROM leave_request lr
+    WHERE lr.student_id = #{studentId}
+      AND lr.status IN ('PENDING', 'APPROVED', 'CLOSE_PENDING')
+      AND lr.starts_at &lt; #{endsAt}
+      AND lr.ends_at &gt; #{startsAt}
+    <if test="excludeId != null and excludeId != ''">AND lr.id &lt;&gt; #{excludeId}</if>
+    ORDER BY lr.starts_at ASC
+  </select>
+
+  <select id="selectRemindCandidates" resultType="com.campus.modules.leave.model.LeaveRequestRow">
+    SELECT lr.id, lr.student_id, lr.starts_at, lr.ends_at, lr.status, lr.version
+    FROM leave_request lr
+    WHERE lr.status = 'APPROVED'
+      AND lr.ends_at &lt; #{now}
+      AND NOT EXISTS (SELECT 1 FROM leave_action la
+                      WHERE la.leave_id = lr.id AND la.action_code = 'REMIND' AND la.created_at &gt; #{since})
+    ORDER BY lr.ends_at ASC
+  </select>
+
+  <select id="selectPendingToExpire" resultType="com.campus.modules.leave.model.LeaveRequestRow">
+    SELECT lr.id, lr.student_id, lr.starts_at, lr.ends_at, lr.status, lr.version
+    FROM leave_request lr
+    WHERE lr.status = 'PENDING' AND lr.starts_at &lt; #{now}
+    ORDER BY lr.starts_at ASC
+  </select>
+
+  <select id="countStudentInClasses" resultType="int">
+    SELECT COUNT(1) FROM sys_class_member cm
+    WHERE cm.account_id = #{studentId} AND cm.member_role = 'student'
+      AND cm.org_id IN
+      <foreach collection="classIds" item="classId" open="(" separator="," close=")">#{classId}</foreach>
+  </select>
+
+  <select id="selectClassIdsUnderParents" resultType="string">
+    SELECT org.id FROM sys_org_node org
+    WHERE org.node_type = 'CLASS'
+      AND org.parent_id IN
+      <foreach collection="parentIds" item="parentId" open="(" separator="," close=")">#{parentId}</foreach>
+  </select>
+
+  <select id="selectStudentClassName" resultType="string">
+    SELECT o.org_name FROM sys_class_member cm JOIN sys_org_node o ON o.id = cm.org_id
+    WHERE cm.account_id = #{studentId} AND cm.member_role = 'student'
+    ORDER BY o.org_code LIMIT 1
+  </select>
+
+  <select id="selectCounselorForStudent" resultType="string">
+    SELECT rg.account_id
+    FROM sys_class_member cm
+    JOIN sys_role_grant rg ON rg.scope_type = 'CLASS' AND rg.scope_id = cm.org_id AND rg.enabled = TRUE
+    JOIN sys_role r ON r.id = rg.role_id AND r.role_code = 'counselor' AND r.enabled = TRUE
+    JOIN sys_account a ON a.id = rg.account_id AND a.enabled = TRUE
+    WHERE cm.account_id = #{studentId} AND cm.member_role = 'student'
+    ORDER BY rg.created_at ASC
+    LIMIT 1
+  </select>
+
+  <update id="bindDraftAttachments">
+    UPDATE sys_attachment
+    SET biz_type = 'LEAVE', biz_id = #{leaveId}, updated_by = #{ownerId}, updated_at = CURRENT_TIMESTAMP(3)
+    WHERE owner_id = #{ownerId} AND biz_type = 'LEAVE_DRAFT' AND biz_id = #{ownerId}
+      AND id IN
+      <foreach collection="ids" item="at" open="(" separator="," close=")">#{at}</foreach>
+  </update>
+
+  <select id="selectAttachments" resultType="com.campus.modules.leave.model.LeaveAttachmentRow">
+    SELECT id, original_name, mime_type, size_bytes, status
+    FROM sys_attachment
+    WHERE biz_type = #{bizType} AND biz_id = #{bizId}
+    ORDER BY created_at ASC
+  </select>
+
+  <select id="selectApproved" resultType="com.campus.modules.leave.model.LeaveRequestRow">
+    SELECT lr.id, lr.student_id, lr.starts_at, lr.ends_at, lr.status
+    FROM leave_request lr
+    WHERE lr.student_id = #{studentId}
+      AND lr.status IN ('APPROVED', 'CLOSE_PENDING', 'CLOSED')
+      AND lr.starts_at &lt; #{until}
+      AND lr.ends_at &gt; #{from}
+    ORDER BY lr.starts_at ASC
+  </select>
+
+  <insert id="insertIdempotency">
+    INSERT INTO sys_idempotency_record (id, account_id, biz_type, idem_key, payload_hash, status,
+                                        created_by, created_at, updated_by, updated_at, is_demo)
+    VALUES (#{id}, #{accountId}, #{bizType}, #{idemKey}, #{payloadHash}, #{status},
+            #{actor}, CURRENT_TIMESTAMP(3), #{actor}, CURRENT_TIMESTAMP(3), FALSE)
+  </insert>
+
+  <select id="selectIdempotency" resultType="com.campus.modules.leave.model.IdempotencyRow">
+    SELECT id, account_id, biz_type, idem_key, payload_hash, status, result_snapshot, created_at
+    FROM sys_idempotency_record
+    WHERE account_id = #{accountId} AND biz_type = #{bizType} AND idem_key = #{idemKey}
+  </select>
+
+  <update id="completeIdempotency">
+    UPDATE sys_idempotency_record
+    SET status = 'SUCCESS', result_snapshot = #{snapshot}, updated_at = CURRENT_TIMESTAMP(3)
+    WHERE id = #{id}
+  </update>
+
+  <delete id="deleteIdempotency">
+    DELETE FROM sys_idempotency_record WHERE id = #{id}
+  </delete>
+</mapper>

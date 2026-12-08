@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.modules.portal.mapper.PortalMapper">
+  <!-- Match each immutable record constructor explicitly; never depend on JDBC column order or mutable setters. -->
+  <resultMap id="noticeView" type="com.campus.modules.portal.dto.PortalModels$NoticeView" autoMapping="false">
+    <constructor>
+      <idArg column="id" javaType="java.lang.String"/>
+      <arg column="title" javaType="java.lang.String"/>
+      <arg column="body" javaType="java.lang.String"/>
+      <arg column="visible_roles" javaType="java.lang.String"/>
+      <arg column="scope_type" javaType="java.lang.String"/>
+      <arg column="scope_id" javaType="java.lang.String"/>
+      <arg column="status" javaType="java.lang.String"/>
+      <arg column="published_at" javaType="java.time.LocalDateTime"/>
+      <arg column="read_flag" javaType="java.lang.Boolean"/>
+    </constructor>
+  </resultMap>
+  <resultMap id="guideView" type="com.campus.modules.portal.dto.PortalModels$GuideView" autoMapping="false">
+    <constructor>
+      <idArg column="id" javaType="java.lang.String"/>
+      <arg column="version_id" javaType="java.lang.String"/>
+      <arg column="guide_code" javaType="java.lang.String"/>
+      <arg column="title" javaType="java.lang.String"/>
+      <arg column="version_no" javaType="_int"/>
+      <arg column="content" javaType="java.lang.String"/>
+      <arg column="visible_roles" javaType="java.lang.String"/>
+      <arg column="scope_type" javaType="java.lang.String"/>
+      <arg column="scope_id" javaType="java.lang.String"/>
+      <arg column="status" javaType="java.lang.String"/>
+      <arg column="effective_from" javaType="java.time.LocalDateTime"/>
+      <arg column="effective_to" javaType="java.time.LocalDateTime"/>
+    </constructor>
+  </resultMap>
+  <sql id="noticeScope">
+    <if test="!admin">AND n.status='PUBLISHED' AND (n.visible_roles='*' OR n.visible_roles LIKE CONCAT('%,',#{actor.role},',%'))
+      AND ((n.scope_type='ALL' AND n.scope_id='*')
+      <foreach collection="actor.scopes" item="scope"> OR ((#{scope.type}='ALL' AND #{scope.id}='*') OR (n.scope_type=#{scope.type} AND n.scope_id=#{scope.id}))</foreach>)
+    </if>
+    <!-- A08/A09 also permits counselors, restricted to the notices they authored in their active class/college scopes. -->
+    <if test="admin and actor.role != 'admin'">
+      AND n.created_by=#{actor.accountId} AND (1=0
+        <foreach collection="actor.scopes" item="scope"><if test="scope.type == 'CLASS' or scope.type == 'COLLEGE'"> OR (n.scope_type=#{scope.type} AND n.scope_id=#{scope.id})</if></foreach>)
+    </if>
+  </sql>
+  <sql id="guideScope">
+    <if test="!admin">AND g.enabled=TRUE AND v.status='PUBLISHED' AND (v.effective_from IS NULL OR v.effective_from &lt;= #{now}) AND (v.effective_to IS NULL OR v.effective_to &gt; #{now})
+       AND (v.visible_roles='*' OR v.visible_roles LIKE CONCAT('%,',#{actor.role},',%'))
+       AND ((v.scope_type='ALL' AND v.scope_id='*')
+       <foreach collection="actor.scopes" item="scope"> OR ((#{scope.type}='ALL' AND #{scope.id}='*') OR (v.scope_type=#{scope.type} AND v.scope_id=#{scope.id}))</foreach>)
+    </if>
+  </sql>
+  <sql id="noticeColumns">n.id,n.title,n.body,n.visible_roles,n.scope_type,n.scope_id,n.status,n.published_at,CASE WHEN r.id IS NULL THEN FALSE ELSE TRUE END AS read_flag</sql>
+  <sql id="guideColumns">g.id,v.id AS version_id,g.guide_code,g.title,v.version_no,v.content,v.visible_roles,v.scope_type,v.scope_id,v.status,v.effective_from,v.effective_to</sql>
+  <select id="notices" resultMap="noticeView">SELECT <include refid="noticeColumns"/> FROM portal_notice n LEFT JOIN portal_notice_read r ON r.notice_id=n.id AND r.account_id=#{actor.accountId} WHERE 1=1 <include refid="noticeScope"/><if test="q!=null and q!=''">AND n.title LIKE CONCAT('%',#{q},'%')</if> ORDER BY n.published_at DESC,n.id LIMIT #{size} OFFSET #{offset}</select>
+  <select id="countNotices" resultType="long">SELECT COUNT(*) FROM portal_notice n WHERE 1=1 <include refid="noticeScope"/><if test="q!=null and q!=''">AND n.title LIKE CONCAT('%',#{q},'%')</if></select>
+  <select id="notice" resultMap="noticeView">SELECT <include refid="noticeColumns"/> FROM portal_notice n LEFT JOIN portal_notice_read r ON r.notice_id=n.id AND r.account_id=#{actor.accountId} WHERE n.id=#{id} <include refid="noticeScope"/></select>
+  <select id="guides" resultMap="guideView">SELECT <include refid="guideColumns"/> FROM portal_guide g JOIN portal_guide_version v ON v.guide_id=g.id WHERE 1=1 <include refid="guideScope"/><if test="q!=null and q!=''">AND (g.title LIKE CONCAT('%',#{q},'%') OR v.content LIKE CONCAT('%',#{q},'%'))</if> ORDER BY g.id,v.version_no DESC LIMIT #{size} OFFSET #{offset}</select>
+  <select id="countGuides" resultType="long">SELECT COUNT(*) FROM portal_guide g JOIN portal_guide_version v ON v.guide_id=g.id WHERE 1=1 <include refid="guideScope"/><if test="q!=null and q!=''">AND (g.title LIKE CONCAT('%',#{q},'%') OR v.content LIKE CONCAT('%',#{q},'%'))</if></select>
+  <select id="guide" resultMap="guideView">SELECT <include refid="guideColumns"/> FROM portal_guide g JOIN portal_guide_version v ON v.guide_id=g.id WHERE (v.id=#{id} OR g.id=#{id}) <include refid="guideScope"/> ORDER BY v.version_no DESC LIMIT 1</select>
+</mapper>

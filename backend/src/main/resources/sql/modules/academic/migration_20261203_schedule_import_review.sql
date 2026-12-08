@@ -1,0 +1,21 @@
+CREATE TABLE IF NOT EXISTS acad_schedule_change_request (
+    id VARCHAR(64) PRIMARY KEY,
+    batch_id VARCHAR(64) NOT NULL,
+    semester_id VARCHAR(64) NOT NULL,
+    applicant_id VARCHAR(64) NOT NULL,
+    status VARCHAR(32) NOT NULL,
+    reason VARCHAR(500),
+    summary_json MEDIUMTEXT,
+    reviewer_id VARCHAR(64),
+    review_comment VARCHAR(500),
+    reviewed_at DATETIME(3),
+    created_by VARCHAR(64),
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_by VARCHAR(64),
+    updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    is_demo BOOLEAN NOT NULL DEFAULT FALSE,
+    UNIQUE (batch_id),
+    FOREIGN KEY (batch_id) REFERENCES sys_import_batch(id),
+    FOREIGN KEY (semester_id) REFERENCES acad_semester(id),
+    FOREIGN KEY (applicant_id) REFERENCES sys_account(id)
+);

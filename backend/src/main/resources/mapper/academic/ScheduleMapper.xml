@@ -1,0 +1,217 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.modules.academic.mapper.ScheduleMapper">
+
+  <sql id="rowColumns">
+    cs.id,
+    tc.semester_id,
+    s.name AS semester_name,
+    s.enabled AS semester_enabled,
+    s.start_date AS semester_start_date,
+    tc.id AS teaching_class_id,
+    tc.class_code,
+    c.id AS course_id,
+    c.course_code,
+    c.name AS course_name,
+    c.enabled AS course_enabled,
+    tc.teacher_id,
+    ta.display_name AS teacher_name,
+    cs.space_id,
+    sp.space_code,
+    sp.name AS room_name,
+    cs.period_id,
+    p.period_no,
+    p.name AS period_name,
+    p.start_time AS period_start_time,
+    p.end_time AS period_end_time,
+    cs.biz_date,
+    cs.start_minute,
+    cs.end_minute,
+    cs.status,
+    cs.created_at,
+    cs.updated_at
+  </sql>
+
+  <sql id="rowJoins">
+    FROM acad_class_session cs
+    JOIN acad_teaching_class tc ON tc.id = cs.teaching_class_id
+    JOIN acad_semester s ON s.id = tc.semester_id
+    JOIN acad_course c ON c.id = tc.course_id
+    LEFT JOIN sys_account ta ON ta.id = tc.teacher_id
+    JOIN space_node sp ON sp.id = cs.space_id
+    LEFT JOIN acad_period p ON p.id = cs.period_id
+  </sql>
+
+  <sql id="pageFilters">
+    <where>
+      <if test="semesterId != null and semesterId != ''">
+        AND tc.semester_id = #{semesterId}
+      </if>
+      <if test="teachingClassId != null and teachingClassId != ''">
+        AND cs.teaching_class_id = #{teachingClassId}
+      </if>
+      <if test="courseId != null and courseId != ''">
+        AND tc.course_id = #{courseId}
+      </if>
+      <if test="teacherId != null and teacherId != ''">
+        AND tc.teacher_id = #{teacherId}
+      </if>
+      <if test="roomId != null and roomId != ''">
+        AND cs.space_id = #{roomId}
+      </if>
+      <if test="dates != null and dates.size() > 0">
+        AND cs.biz_date IN
+        <foreach collection="dates" item="d" open="(" separator="," close=")">
+          #{d}
+        </foreach>
+      </if>
+      <if test="dateFrom != null">
+        AND cs.biz_date &gt;= #{dateFrom}
+      </if>
+      <if test="dateTo != null">
+        AND cs.biz_date &lt;= #{dateTo}
+      </if>
+    </where>
+  </sql>
+
+  <select id="selectPage" resultType="com.campus.modules.academic.model.ScheduleRow">
+    SELECT <include refid="rowColumns"/>
+    <include refid="rowJoins"/>
+    <include refid="pageFilters"/>
+    ORDER BY s.start_date DESC, cs.biz_date ASC, cs.start_minute ASC, tc.class_code ASC, cs.id ASC
+    LIMIT #{limit} OFFSET #{offset}
+  </select>
+
+  <select id="countPage" resultType="long">
+    SELECT COUNT(*)
+    <include refid="rowJoins"/>
+    <include refid="pageFilters"/>
+  </select>
+
+  <select id="selectDetail" resultType="com.campus.modules.academic.model.ScheduleRow">
+    SELECT <include refid="rowColumns"/>
+    <include refid="rowJoins"/>
+    WHERE cs.id = #{id}
+  </select>
+
+  <select id="selectById" resultType="com.campus.modules.academic.model.ClassSession">
+    SELECT id, teaching_class_id, space_id, period_id, biz_date, start_minute, end_minute,
+           status, version, created_by, created_at, updated_by, updated_at
+    FROM acad_class_session
+    WHERE id = #{id}
+  </select>
+
+  <select id="selectConflicts" resultType="com.campus.modules.academic.model.ScheduleRow">
+    SELECT <include refid="rowColumns"/>
+    <include refid="rowJoins"/>
+    WHERE cs.biz_date IN
+    <foreach collection="dates" item="d" open="(" separator="," close=")">
+      #{d}
+    </foreach>
+      AND cs.start_minute &lt; #{endMinute}
+      AND cs.end_minute &gt; #{startMinute}
+    <if test="excludeId != null and excludeId != ''">
+      AND cs.id &lt;&gt; #{excludeId}
+    </if>
+    <choose>
+      <when test="dimension == 'ROOM'">
+        AND cs.space_id = #{resourceId}
+      </when>
+      <when test="dimension == 'CLASS'">
+        AND cs.teaching_class_id = #{resourceId}
+      </when>
+      <otherwise>
+        AND tc.teacher_id = #{resourceId}
+      </otherwise>
+    </choose>
+    ORDER BY cs.biz_date ASC, cs.start_minute ASC
+  </select>
+
+  <select id="selectStudentTimetable" resultType="com.campus.modules.academic.model.ScheduleRow">
+    SELECT <include refid="rowColumns"/>
+    <include refid="rowJoins"/>
+    JOIN acad_enrollment e ON e.teaching_class_id = cs.teaching_class_id
+    <where>
+      e.student_id = #{studentId}
+      <if test="semesterId != null and semesterId != ''">
+        AND tc.semester_id = #{semesterId}
+      </if>
+      <if test="dates != null and dates.size() > 0">
+        AND cs.biz_date IN
+        <foreach collection="dates" item="d" open="(" separator="," close=")">
+          #{d}
+        </foreach>
+      </if>
+      <if test="dateFrom != null">
+        AND cs.biz_date &gt;= #{dateFrom}
+      </if>
+      <if test="dateTo != null">
+        AND cs.biz_date &lt;= #{dateTo}
+      </if>
+    </where>
+    ORDER BY cs.biz_date ASC, cs.start_minute ASC, tc.class_code ASC
+  </select>
+
+  <select id="selectTeacherTimetable" resultType="com.campus.modules.academic.model.ScheduleRow">
+    SELECT <include refid="rowColumns"/>
+    <include refid="rowJoins"/>
+    <where>
+      tc.teacher_id = #{teacherId}
+      <if test="semesterId != null and semesterId != ''">
+        AND tc.semester_id = #{semesterId}
+      </if>
+      <if test="dates != null and dates.size() > 0">
+        AND cs.biz_date IN
+        <foreach collection="dates" item="d" open="(" separator="," close=")">
+          #{d}
+        </foreach>
+      </if>
+      <if test="dateFrom != null">
+        AND cs.biz_date &gt;= #{dateFrom}
+      </if>
+      <if test="dateTo != null">
+        AND cs.biz_date &lt;= #{dateTo}
+      </if>
+    </where>
+    ORDER BY cs.biz_date ASC, cs.start_minute ASC, tc.class_code ASC
+  </select>
+
+  <select id="selectRoomSpaceId" resultType="string">
+    SELECT id
+    FROM space_node
+    WHERE node_type = 'ROOM'
+      AND enabled = TRUE
+      AND (id = #{roomRef} OR space_code = #{roomRef})
+    ORDER BY id
+    LIMIT 1
+  </select>
+
+  <insert id="insert">
+    INSERT INTO acad_class_session (
+      id, teaching_class_id, space_id, period_id, biz_date, start_minute, end_minute,
+      status, version, created_by, updated_by
+    ) VALUES (
+      #{id}, #{teachingClassId}, #{spaceId}, #{periodId}, #{bizDate}, #{startMinute}, #{endMinute},
+      #{status}, 0, #{createdBy}, #{updatedBy}
+    )
+  </insert>
+
+  <update id="update">
+    UPDATE acad_class_session
+    SET space_id = #{spaceId},
+        period_id = #{periodId},
+        biz_date = #{bizDate},
+        start_minute = #{startMinute},
+        end_minute = #{endMinute},
+        version = version + 1,
+        updated_by = #{updatedBy},
+        updated_at = CURRENT_TIMESTAMP(3)
+    WHERE id = #{id}
+  </update>
+
+  <delete id="deleteById">
+    DELETE FROM acad_class_session WHERE id = #{id}
+  </delete>
+
+</mapper>

@@ -1,0 +1,103 @@
+/* Device modes share the same pages. The app width drives their responsive styles. */
+#app { container-type: inline-size; container-name: campus-shell; }
+html[data-client-mode=mobile] body {
+  background: radial-gradient(ellipse at 50% 0%,#e6f0fc,#dbe6f4 75%);
+}
+html[data-client-mode=mobile] #app {
+  width: min(100%, 440px);
+  margin-inline: auto;
+  background: #f5f7fc;
+  box-shadow: 0 0 45px #2c56822c;
+}
+@media(max-width:760px) {
+  #app:has(> .mast-interior) { background: linear-gradient(180deg,#e0edfd,#f5f7fc 700px); }
+}
+html[data-client-mode=mobile] #app:has(> .mast-interior) {
+  background: linear-gradient(180deg,#e0edfd,#f5f7fc 700px);
+}
+.login-main {
+  width: 100%;
+  min-height: 100dvh;
+  padding: clamp(20px,3.4cqw,54px);
+  display: grid;
+  place-items: center;
+  background: radial-gradient(ellipse at 88% 12%,#c1defd9c,transparent 63%),linear-gradient(125deg,#fff2e3,#e3eefb 60%,#dbe9fa);
+}
+@container campus-shell (max-width:760px) {
+  .login-main { padding: 0; display: block; background: #edf4fc; }
+}
+
+/* The visible phone-mode navigation is fixed to the width of the mobile client. */
+html[data-client-mode=mobile] #app:has(> .mast nav) {
+  --mobile-nav-height: calc(64px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: var(--mobile-nav-height);
+}
+html[data-client-mode=mobile] .mast nav {
+  position: fixed;
+  z-index: 25;
+  inset: auto auto 0 50%;
+  transform: translateX(-50%);
+  width: min(100%, 440px);
+  min-height: var(--mobile-nav-height);
+  margin: 0;
+  padding: 5px 8px max(5px,env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid #cbdcf2;
+  border-radius: 0;
+  gap: 3px;
+  display: flex;
+  align-items: stretch;
+  justify-content: space-around;
+  background: #f7fbff;
+  box-shadow: 0 -5px 20px #1a487220;
+}
+html[data-client-mode=mobile] .mast nav :is(a,button) {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 48px;
+  padding: 5px 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #42617f;
+  font-size: 12px;
+  font-weight: 550;
+  text-decoration: none;
+  white-space: nowrap;
+}
+html[data-client-mode=mobile] .mast nav :is(a,button) svg {
+  display: block;
+  width: 20px;
+  height: 20px;
+}
+html[data-client-mode=mobile] .mast nav a:is(.router-link-exact-active,.interior-nav-active),
+html[data-client-mode=mobile] .mast nav button[aria-expanded=true] {
+  color: #195a9d;
+  background: #deedff;
+  box-shadow: none;
+}
+html[data-client-mode=mobile] .mast nav a.router-link-exact-active::after { display: none; }
+html[data-client-mode=mobile] .mast nav .nav-count {
+  position: absolute;
+  min-width: 16px;
+  top: 2px;
+  left: calc(50% + 9px);
+  margin: 0;
+}
+html[data-client-mode=mobile] .mast :is(.mast-inner,.mast-workspace) { min-height: 63px; }
+html[data-client-mode=mobile] .mast .mast-search { display: none; }
+html[data-client-mode=mobile] .campus-scenery img { top: 62px; }
+html[data-client-mode=mobile] .interior-scenery img { top: 62px; }
+html[data-client-mode=mobile] .booking-submit {
+  position: fixed;
+  z-index: 20;
+  inset: auto auto var(--mobile-nav-height,64px) 50%;
+  width: min(100%,440px);
+  transform: translateX(-50%);
+}
+.demo-client-options { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0; }
+.demo-client-options button[aria-pressed=true] { border-color: #7caad9; color: #174783; background: #e7f2ff; font-weight: 650; }

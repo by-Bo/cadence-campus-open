@@ -1,0 +1,10 @@
+server:
+  port: ${SERVER_PORT:8081}
+spring:
+  datasource:
+    url: ${CAMPUS_DB_URL}
+    username: ${CAMPUS_DB_USER}
+    password: ${CAMPUS_DB_PASSWORD}
+  data:
+    redis:
+      url: ${CAMPUS_REDIS_URL}

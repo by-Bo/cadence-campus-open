@@ -1,0 +1,210 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.modules.analytics.mapper.AnalyticsMapper">
+
+  <sql id="effectiveStatus">
+    LOWER(rr.status) IN ('pending', 'confirmed', 'in_use', 'completed', 'no_show')
+  </sql>
+
+  <sql id="spaceFilter">
+    <if test="spaceKey != null and spaceKey != ''">
+      AND (sn.space_code = #{spaceKey} OR sn.id = #{spaceKey})
+    </if>
+  </sql>
+
+  <select id="selectOpenRules" resultType="com.campus.modules.analytics.model.OpenRuleRow">
+    SELECT r.id AS resource_id, sn.id AS space_id, sn.space_code, sn.name AS space_name,
+           o.weekday, o.start_minute, o.end_minute
+    FROM res_open_rule o
+    JOIN res_resource r ON r.id = o.resource_id AND r.enabled = TRUE
+    JOIN space_node sn ON sn.id = r.space_id AND sn.enabled = TRUE
+    WHERE o.enabled = TRUE
+    <include refid="spaceFilter"/>
+    ORDER BY sn.space_code, o.weekday, o.start_minute
+  </select>
+
+  <select id="selectReservationAgg" resultType="com.campus.modules.analytics.model.ReservationAgg">
+    SELECT COALESCE(SUM(rr.end_minute - rr.start_minute), 0) AS occupied_minutes,
+           COUNT(1) AS effective_count
+    FROM res_reservation rr
+    JOIN res_resource r ON r.id = rr.resource_id
+    JOIN space_node sn ON sn.id = r.space_id
+    WHERE rr.biz_date BETWEEN #{from} AND #{through}
+      AND <include refid="effectiveStatus"/>
+    <include refid="spaceFilter"/>
+  </select>
+
+  <select id="selectCheckedAgg" resultType="com.campus.modules.analytics.model.ReservationAgg">
+    SELECT COALESCE(SUM(rr.end_minute - rr.start_minute), 0) AS checked_minutes,
+           COUNT(1) AS checked_count
+    FROM res_reservation rr
+    JOIN res_resource r ON r.id = rr.resource_id
+    JOIN space_node sn ON sn.id = r.space_id
+    WHERE rr.biz_date BETWEEN #{from} AND #{endedThrough}
+      AND rr.checked_at IS NOT NULL
+      AND <include refid="effectiveStatus"/>
+    <include refid="spaceFilter"/>
+  </select>
+
+  <sql id="reservationColumns">
+    rr.id, sn.id AS space_id, sn.space_code, sn.name AS space_name, rr.biz_date, rr.start_minute, rr.end_minute,
+    rr.status, rr.checked_at, rr.created_at, rr.account_id
+  </sql>
+
+  <select id="selectEffectiveReservations" resultType="com.campus.modules.analytics.model.ReservationFactRow">
+    SELECT <include refid="reservationColumns"/>
+    FROM res_reservation rr
+    JOIN res_resource r ON r.id = rr.resource_id
+    JOIN space_node sn ON sn.id = r.space_id
+    WHERE rr.biz_date BETWEEN #{from} AND #{through}
+      AND <include refid="effectiveStatus"/>
+    <include refid="spaceFilter"/>
+    ORDER BY rr.biz_date, rr.start_minute, rr.id
+    LIMIT #{limit} OFFSET #{offset}
+  </select>
+
+  <select id="countEffectiveReservations" resultType="long">
+    SELECT COUNT(1)
+    FROM res_reservation rr
+    JOIN res_resource r ON r.id = rr.resource_id
+    JOIN space_node sn ON sn.id = r.space_id
+    WHERE rr.biz_date BETWEEN #{from} AND #{through}
+      AND <include refid="effectiveStatus"/>
+    <include refid="spaceFilter"/>
+  </select>
+
+  <select id="selectCheckedReservations" resultType="com.campus.modules.analytics.model.ReservationFactRow">
+    SELECT <include refid="reservationColumns"/>
+    FROM res_reservation rr
+    JOIN res_resource r ON r.id = rr.resource_id
+    JOIN space_node sn ON sn.id = r.space_id
+    WHERE rr.biz_date BETWEEN #{from} AND #{endedThrough}
+      AND rr.checked_at IS NOT NULL
+      AND <include refid="effectiveStatus"/>
+    <include refid="spaceFilter"/>
+    ORDER BY rr.biz_date, rr.start_minute, rr.id
+    LIMIT #{limit} OFFSET #{offset}
+  </select>
+
+  <select id="countCheckedReservations" resultType="long">
+    SELECT COUNT(1)
+    FROM res_reservation rr
+    JOIN res_resource r ON r.id = rr.resource_id
+    JOIN space_node sn ON sn.id = r.space_id
+    WHERE rr.biz_date BETWEEN #{from} AND #{endedThrough}
+      AND rr.checked_at IS NOT NULL
+      AND <include refid="effectiveStatus"/>
+    <include refid="spaceFilter"/>
+  </select>
+
+  <sql id="repairWindow">
+    ro.created_at &gt;= #{from} AND ro.created_at &lt; DATE_ADD(#{through}, INTERVAL 1 DAY)
+    <if test="spaceKey != null and spaceKey != ''">
+      AND (sn.space_code = #{spaceKey} OR sn.id = #{spaceKey})
+    </if>
+  </sql>
+
+  <select id="selectRepairAgg" resultType="com.campus.modules.analytics.model.RepairAgg">
+    SELECT COUNT(1) AS total_count,
+           COALESCE(SUM(CASE WHEN ro.completed_at IS NOT NULL THEN 1 ELSE 0 END), 0) AS completed_count,
+           COALESCE(AVG(CASE WHEN ro.completed_at IS NOT NULL AND ro.accepted_at IS NOT NULL
+                             THEN TIMESTAMPDIFF(SECOND, ro.accepted_at, ro.completed_at) END), 0) AS avg_seconds
+    FROM repair_order ro
+    JOIN space_node sn ON sn.id = ro.space_id
+    WHERE <include refid="repairWindow"/>
+  </select>
+
+  <select id="selectRepairFacts" resultType="com.campus.modules.analytics.model.RepairFactRow">
+    SELECT ro.id, sn.id AS space_id, sn.space_code, sn.name AS space_name, ro.category_code, ro.status,
+           ro.created_at, ro.accepted_at, ro.completed_at
+    FROM repair_order ro
+    JOIN space_node sn ON sn.id = ro.space_id
+    WHERE <include refid="repairWindow"/>
+    ORDER BY ro.created_at DESC, ro.id DESC
+    LIMIT #{limit} OFFSET #{offset}
+  </select>
+
+  <select id="countRepairFacts" resultType="long">
+    SELECT COUNT(1)
+    FROM repair_order ro
+    JOIN space_node sn ON sn.id = ro.space_id
+    WHERE <include refid="repairWindow"/>
+  </select>
+
+  <sql id="aiWindow">
+    f.created_at &gt;= #{from} AND f.created_at &lt; DATE_ADD(#{through}, INTERVAL 1 DAY)
+  </sql>
+
+  <sql id="unresolvedRating">
+    LOWER(f.rating) IN ('unhelpful', 'unresolved', 'negative', 'down', 'bad', '1', '2')
+  </sql>
+
+  <select id="selectAiAgg" resultType="com.campus.modules.analytics.model.AiAgg">
+    SELECT COUNT(1) AS total_count,
+           COALESCE(SUM(CASE WHEN <include refid="unresolvedRating"/> THEN 1 ELSE 0 END), 0) AS unresolved_count
+    FROM ai_qa_feedback f
+    WHERE <include refid="aiWindow"/>
+  </select>
+
+  <select id="selectAiFeedbacks" resultType="com.campus.modules.analytics.model.AiFeedbackRow">
+    SELECT f.id, f.qa_id, f.rating, f.created_at
+    FROM ai_qa_feedback f
+    WHERE <include refid="aiWindow"/>
+    ORDER BY f.created_at DESC, f.id DESC
+    LIMIT #{limit} OFFSET #{offset}
+  </select>
+
+  <select id="countAiFeedbacks" resultType="long">
+    SELECT COUNT(1) FROM ai_qa_feedback f WHERE <include refid="aiWindow"/>
+  </select>
+
+  <sql id="feedbackWindow">
+    t.created_at &gt;= #{from} AND t.created_at &lt; DATE_ADD(#{through}, INTERVAL 1 DAY)
+  </sql>
+
+  <select id="selectFeedbackAgg" resultType="com.campus.modules.analytics.model.FeedbackAgg">
+    SELECT COUNT(1) AS total_count,
+           COALESCE(SUM(CASE WHEN t.closed_at IS NOT NULL THEN 1 ELSE 0 END), 0) AS closed_count
+    FROM fb_ticket t
+    WHERE <include refid="feedbackWindow"/>
+  </select>
+
+  <select id="selectFeedbackFacts" resultType="com.campus.modules.analytics.model.FeedbackFactRow">
+    SELECT t.id, t.submitter_id, t.category_code, t.status, t.created_at, t.closed_at, t.rating
+    FROM fb_ticket t
+    WHERE <include refid="feedbackWindow"/>
+    ORDER BY t.created_at DESC, t.id DESC
+    LIMIT #{limit} OFFSET #{offset}
+  </select>
+
+  <select id="countFeedbackFacts" resultType="long">
+    SELECT COUNT(1) FROM fb_ticket t WHERE <include refid="feedbackWindow"/>
+  </select>
+
+  <select id="selectFaultClusters" resultType="com.campus.modules.analytics.model.FaultClusterRow">
+    SELECT sn.id AS space_id, sn.space_code, sn.name AS space_name, ro.category_code,
+           COUNT(1) AS order_count, MIN(ro.created_at) AS first_at, MAX(ro.created_at) AS last_at
+    FROM repair_order ro
+    JOIN space_node sn ON sn.id = ro.space_id
+    WHERE ro.created_at &gt;= #{from} AND ro.created_at &lt; DATE_ADD(#{through}, INTERVAL 1 DAY)
+    GROUP BY sn.id, sn.space_code, sn.name, ro.category_code
+    HAVING COUNT(1) &gt;= #{threshold}
+    ORDER BY COUNT(1) DESC, sn.space_code
+    LIMIT #{limit}
+  </select>
+
+  <select id="countStaleRepairs" resultType="long">
+    SELECT COUNT(1) FROM repair_order ro
+    WHERE ro.completed_at IS NULL AND ro.created_at &lt; #{before}
+  </select>
+
+  <select id="countStaleLeaves" resultType="long">
+    SELECT COUNT(1) FROM leave_request lr
+    WHERE lr.status = 'PENDING' AND lr.created_at &lt; #{before}
+  </select>
+
+  <select id="countStaleFeedback" resultType="long">
+    SELECT COUNT(1) FROM fb_ticket t
+    WHERE t.status NOT IN ('CLOSED', 'RATED') AND t.created_at &lt; #{before}
+  </select>
+</mapper>

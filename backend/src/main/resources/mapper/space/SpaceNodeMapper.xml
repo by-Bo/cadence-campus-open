@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.modules.space.mapper.SpaceNodeMapper">
+  <sql id="columns">
+    id, space_code AS spaceCode, name, node_type AS nodeType, parent_id AS parentId,
+    building_code AS buildingCode, floor_no AS floorNo, room_number AS roomNumber,
+    capacity, enabled, COALESCE(UNIX_TIMESTAMP(created_at) * 1000.0, 0) AS createdAt
+  </sql>
+  <sql id="filters">
+    <where>
+      <if test="parentId != null and parentId != ''">AND parent_id = #{parentId}</if>
+      <if test="nodeType != null and nodeType != ''">AND node_type = #{nodeType}</if>
+      <if test="spaceCode != null and spaceCode != ''">AND space_code LIKE CONCAT('%', #{spaceCode}, '%')</if>
+      <if test="building != null and building != ''">AND building_code = #{building}</if>
+      <if test="enabled != null">AND enabled = #{enabled}</if>
+      <if test="buildings != null and buildings.size() > 0">
+        AND (building_code IN
+        <foreach collection="buildings" item="item" open="(" separator="," close=")">#{item}</foreach>
+        OR building_code IS NULL)
+      </if>
+    </where>
+  </sql>
+  <select id="selectAll" resultType="com.campus.modules.space.mapper.SpaceNodeMapper$SpaceRow">
+    SELECT <include refid="columns"/> FROM space_node ORDER BY node_type, building_code, floor_no, room_number, space_code
+  </select>
+  <select id="selectSpaces" resultType="com.campus.modules.space.mapper.SpaceNodeMapper$SpaceRow">
+    SELECT <include refid="columns"/> FROM space_node <include refid="filters"/>
+    ORDER BY building_code, floor_no, room_number, space_code LIMIT #{size} OFFSET #{offset}
+  </select>
+  <select id="countSpaces" resultType="long">
+    SELECT COUNT(*) FROM space_node <include refid="filters"/>
+  </select>
+  <select id="selectById" resultType="com.campus.modules.space.mapper.SpaceNodeMapper$SpaceRow">
+    SELECT <include refid="columns"/> FROM space_node WHERE id = #{id}
+  </select>
+  <select id="selectByCode" resultType="com.campus.modules.space.mapper.SpaceNodeMapper$SpaceRow">
+    SELECT <include refid="columns"/> FROM space_node WHERE space_code = #{code}
+  </select>
+  <select id="countChildren" resultType="int">
+    SELECT COUNT(*) FROM space_node WHERE parent_id = #{id}
+  </select>
+  <insert id="insertSpace">
+    INSERT INTO space_node (id, space_code, name, node_type, parent_id, building_code, floor_no,
+                            room_number, capacity, enabled, created_by, updated_by, is_demo)
+    VALUES (#{id}, #{spaceCode}, #{name}, #{nodeType}, #{parentId}, #{buildingCode}, #{floorNo},
+            #{roomNumber}, #{capacity}, TRUE, #{actor}, #{actor}, FALSE)
+  </insert>
+  <update id="updateSpace">
+    UPDATE space_node SET name = #{name}, capacity = #{capacity}, building_code = #{buildingCode},
+           floor_no = #{floorNo}, room_number = #{roomNumber}, updated_by = #{actor},
+           updated_at = CURRENT_TIMESTAMP(3) WHERE id = #{id}
+  </update>
+  <update id="setEnabled">
+    UPDATE space_node SET enabled = #{enabled}, updated_by = #{actor}, updated_at = CURRENT_TIMESTAMP(3)
+    WHERE id = #{id}
+  </update>
+</mapper>

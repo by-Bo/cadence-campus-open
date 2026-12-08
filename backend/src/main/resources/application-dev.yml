@@ -1,0 +1,19 @@
+server:
+  port: ${SERVER_PORT:8081}
+spring:
+  config:
+    import: optional:classpath:application-local.yml,optional:file:./src/main/resources/application-local.yml,optional:file:./backend/src/main/resources/application-local.yml
+  datasource:
+    url: ${CAMPUS_DB_URL:jdbc:mysql://localhost:3306/campus?serverTimezone=Asia/Shanghai}
+    username: ${CAMPUS_DB_USER:campus}
+    password: ${CAMPUS_DB_PASSWORD:}
+  data:
+    redis:
+      host: ${CAMPUS_REDIS_HOST:localhost}
+      port: ${CAMPUS_REDIS_PORT:6379}
+campus:
+  ai:
+    api-base: ${CAMPUS_AI_API_BASE:https://api.deepseek.com}
+    model: ${CAMPUS_AI_MODEL:deepseek-flash}
+    api-key: ${CAMPUS_AI_API_KEY:}
+    max-output-tokens: ${CAMPUS_AI_MAX_OUTPUT_TOKENS:4096}

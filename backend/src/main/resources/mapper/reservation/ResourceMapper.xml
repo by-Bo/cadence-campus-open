@@ -1,0 +1,201 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.modules.reservation.mapper.ResourceMapper">
+  <sql id="resourceColumns">
+    r.id,
+    r.space_id,
+    s.space_code AS room_id,
+    s.room_number AS number,
+    s.name,
+    CONCAT(s.building_code, ' · ', COALESCE(s.floor_no, 0), '层') AS location,
+    s.building_code,
+    s.floor_no,
+    r.capacity,
+    r.equipment_json,
+    r.auto_approve,
+    r.enabled,
+    MIN(CASE WHEN ru.enabled = TRUE THEN ru.start_minute END) AS open,
+    MAX(CASE WHEN ru.enabled = TRUE THEN ru.end_minute END) AS close
+  </sql>
+
+  <sql id="resourceFrom">
+    FROM res_resource r
+    JOIN space_node s ON s.id = r.space_id
+    LEFT JOIN res_open_rule ru ON ru.resource_id = r.id
+  </sql>
+
+  <sql id="resourceGroup">
+    GROUP BY r.id, r.space_id, s.space_code, s.room_number, s.name, s.building_code,
+             s.floor_no, r.capacity, r.equipment_json, r.auto_approve, r.enabled
+  </sql>
+
+  <select id="findBySpaceCode" resultType="com.campus.modules.reservation.model.ResourceRecord">
+    SELECT <include refid="resourceColumns"/>
+    <include refid="resourceFrom"/>
+    WHERE s.space_code = #{roomId}
+    <include refid="resourceGroup"/>
+  </select>
+
+  <select id="findById" resultType="com.campus.modules.reservation.model.ResourceRecord">
+    SELECT <include refid="resourceColumns"/>
+    <include refid="resourceFrom"/>
+    WHERE r.id = #{resourceId}
+    <include refid="resourceGroup"/>
+  </select>
+
+  <select id="findEligible" resultType="com.campus.modules.reservation.model.ResourceRecord">
+    SELECT <include refid="resourceColumns"/>
+    <include refid="resourceFrom"/>
+    WHERE r.enabled = TRUE
+      AND s.enabled = TRUE
+      AND r.capacity &gt;= #{people}
+    <if test="building != null and building != ''">
+      AND s.building_code = #{building}
+    </if>
+    <include refid="resourceGroup"/>
+    ORDER BY s.building_code, s.floor_no, s.room_number, r.id
+  </select>
+
+  <select id="findPage" resultType="com.campus.modules.reservation.model.ResourceRecord">
+    SELECT <include refid="resourceColumns"/>
+    <include refid="resourceFrom"/>
+    <where>
+      <if test="building != null and building != ''">AND s.building_code = #{building}</if>
+      <if test="scopeBuildings != null and scopeBuildings.size() > 0">
+        AND s.building_code IN
+        <foreach collection="scopeBuildings" item="scopeBuilding" open="(" separator="," close=")">
+          #{scopeBuilding}
+        </foreach>
+      </if>
+      <if test="enabled != null">AND r.enabled = #{enabled}</if>
+    </where>
+    <include refid="resourceGroup"/>
+    ORDER BY s.building_code, s.floor_no, s.room_number, r.id
+    LIMIT #{size} OFFSET #{offset}
+  </select>
+
+  <select id="countPage" resultType="long">
+    SELECT COUNT(*)
+    FROM res_resource r
+    JOIN space_node s ON s.id = r.space_id
+    <where>
+      <if test="building != null and building != ''">AND s.building_code = #{building}</if>
+      <if test="scopeBuildings != null and scopeBuildings.size() > 0">
+        AND s.building_code IN
+        <foreach collection="scopeBuildings" item="scopeBuilding" open="(" separator="," close=")">
+          #{scopeBuilding}
+        </foreach>
+      </if>
+      <if test="enabled != null">AND r.enabled = #{enabled}</if>
+    </where>
+  </select>
+
+  <select id="spaceExists" resultType="int">
+    SELECT COUNT(*) FROM space_node WHERE id = #{spaceId} AND node_type = 'ROOM'
+  </select>
+
+  <select id="lockById" resultType="com.campus.modules.reservation.model.ResourceRecord">
+    SELECT r.id, r.space_id, s.space_code AS room_id, s.room_number AS number, s.name,
+           CONCAT(s.building_code, ' · ', COALESCE(s.floor_no, 0), '层') AS location,
+           s.building_code, s.floor_no, r.capacity, r.equipment_json, r.auto_approve,
+           r.enabled,
+           (SELECT MIN(ru.start_minute) FROM res_open_rule ru
+             WHERE ru.resource_id = r.id AND ru.enabled = TRUE) AS open,
+           (SELECT MAX(ru.end_minute) FROM res_open_rule ru
+             WHERE ru.resource_id = r.id AND ru.enabled = TRUE) AS close
+    FROM res_resource r
+    JOIN space_node s ON s.id = r.space_id
+    WHERE r.id = #{resourceId}
+    FOR UPDATE
+  </select>
+
+  <select id="lockBySpaceCode" resultType="com.campus.modules.reservation.model.ResourceRecord">
+    SELECT r.id, r.space_id, s.space_code AS room_id, s.room_number AS number, s.name,
+           CONCAT(s.building_code, ' · ', COALESCE(s.floor_no, 0), '层') AS location,
+           s.building_code, s.floor_no, r.capacity, r.equipment_json, r.auto_approve,
+           r.enabled,
+           (SELECT MIN(ru.start_minute) FROM res_open_rule ru
+             WHERE ru.resource_id = r.id AND ru.enabled = TRUE) AS open,
+           (SELECT MAX(ru.end_minute) FROM res_open_rule ru
+             WHERE ru.resource_id = r.id AND ru.enabled = TRUE) AS close
+    FROM res_resource r
+    JOIN space_node s ON s.id = r.space_id
+    WHERE s.space_code = #{roomId}
+    FOR UPDATE
+  </select>
+
+  <insert id="insertResource">
+    INSERT INTO res_resource
+      (id, space_id, capacity, equipment_json, auto_approve, enabled,
+       created_by, updated_by, is_demo)
+    VALUES
+      (#{resource.id}, #{resource.spaceId}, #{resource.capacity}, #{resource.equipmentJson},
+       #{resource.autoApprove}, #{resource.enabled}, #{actorId}, #{actorId}, FALSE)
+  </insert>
+
+  <update id="updateResource">
+    UPDATE res_resource
+    SET capacity = #{resource.capacity},
+        equipment_json = #{resource.equipmentJson},
+        auto_approve = #{resource.autoApprove},
+        enabled = #{resource.enabled},
+        updated_by = #{actorId},
+        updated_at = CURRENT_TIMESTAMP(3)
+    WHERE id = #{resource.id}
+  </update>
+
+  <select id="findRules" resultType="com.campus.modules.reservation.model.OpenRuleRecord">
+    SELECT id, resource_id, weekday, start_minute, end_minute, enabled
+    FROM res_open_rule
+    WHERE resource_id = #{resourceId}
+    ORDER BY weekday, start_minute, end_minute, id
+  </select>
+
+  <select id="findRulesForDate" resultType="com.campus.modules.reservation.model.OpenRuleRecord">
+    SELECT id, resource_id, weekday, start_minute, end_minute, enabled
+    FROM res_open_rule
+    WHERE resource_id = #{resourceId} AND weekday = #{weekday} AND enabled = TRUE
+    ORDER BY start_minute, end_minute, id
+  </select>
+
+  <select id="findRuleById" resultType="com.campus.modules.reservation.model.OpenRuleRecord">
+    SELECT id, resource_id, weekday, start_minute, end_minute, enabled
+    FROM res_open_rule
+    WHERE id = #{ruleId}
+  </select>
+
+  <insert id="insertRule">
+    INSERT INTO res_open_rule
+      (id, resource_id, weekday, start_minute, end_minute, enabled,
+       created_by, updated_by, is_demo)
+    VALUES
+      (#{rule.id}, #{rule.resourceId}, #{rule.weekday}, #{rule.startMinute},
+       #{rule.endMinute}, #{rule.enabled}, #{actorId}, #{actorId}, FALSE)
+  </insert>
+
+  <update id="updateRule">
+    UPDATE res_open_rule
+    SET start_minute = #{rule.startMinute},
+        end_minute = #{rule.endMinute},
+        enabled = #{rule.enabled},
+        updated_by = #{actorId},
+        updated_at = CURRENT_TIMESTAMP(3)
+    WHERE id = #{rule.id}
+  </update>
+
+  <insert id="insertRuleHistory">
+    INSERT INTO res_open_rule_history
+      (id, rule_id, snapshot_json, effective_at, created_by, updated_by, is_demo)
+    VALUES
+      (#{id}, #{ruleId}, #{snapshotJson}, CURRENT_TIMESTAMP(3), #{actorId}, #{actorId}, FALSE)
+  </insert>
+
+  <select id="findFutureActiveReservationIds" resultType="string">
+    SELECT id
+    FROM res_reservation
+    WHERE resource_id = #{resourceId}
+      AND biz_date &gt;= #{fromDate}
+      AND status IN ('pending', 'confirmed', 'in_use')
+    ORDER BY biz_date, start_minute, id
+  </select>
+</mapper>
